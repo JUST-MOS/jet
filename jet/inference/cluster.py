@@ -16,7 +16,7 @@ def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
     ----------
     parameters : mapping
         Native names, allowing sigma8 instead of As and Omega_m (total matter)
-        instead of Omegam (cold matter plus baryons).
+        instead of Omegacb (cold matter plus baryons).
 
     Returns
     -------
@@ -25,12 +25,12 @@ def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
     """
     spec = cosmo_parameter_spec()
     values = dict(parameters)
-    for native, alternate in (("As", "sigma8"), ("Omegam", "Omega_m")):
+    for native, alternate in (("As", "sigma8"), ("Omegacb", "Omega_m")):
         if (native in values) == (alternate in values):
             raise ValueError(f"provide exactly one of {native} and {alternate}")
     amplitude = "sigma8" if "sigma8" in values else "As"
-    density = "Omega_m" if "Omega_m" in values else "Omegam"
-    required = set(spec.names) - {"As", "Omegam"} | {amplitude, density}
+    density = "Omega_m" if "Omega_m" in values else "Omegacb"
+    required = set(spec.names) - {"As", "Omegacb"} | {amplitude, density}
     if set(values) != required:
         raise ValueError(f"missing {required - set(values)}; unknown {set(values) - required}")
     if not all(np.isfinite(v) for v in values.values()):
@@ -38,11 +38,11 @@ def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
     if values["H0"] <= 0:
         raise ValueError("H0 must be positive")
     if density == "Omega_m":
-        values["Omegam"] = values.pop("Omega_m") - values["mnu"] / (
+        values["Omegacb"] = values.pop("Omega_m") - values["mnu"] / (
             93.14 * (values["H0"] / 100) ** 2
         )
-    if values["Omegab"] >= values["Omegam"]:
-        raise ValueError("Omegab must be smaller than cold-matter Omegam")
+    if values["Omegab"] >= values["Omegacb"]:
+        raise ValueError("Omegab must be smaller than cold-matter Omegacb")
     row = np.array([[values[amplitude if name == "As" else name] for name in spec.names]])
     if amplitude == "sigma8":
         frame = ParameterSpec(list(spec), derived=[Sigma8FromAs()]).frame("sigma8")
@@ -353,7 +353,9 @@ class ClusterForecast:
         key = tuple(native[0])
         if key not in self._cache:
             row = native[0]
-            c = Cosmology(Omegab=row[0], Omegam=row[1], H0=row[2], w0=row[5], wa=row[6], mnu=row[7])
+            c = Cosmology(
+                Omegab=row[0], Omegacb=row[1], H0=row[2], w0=row[5], wa=row[6], mnu=row[7]
+            )
             h = row[2] / 100
             chi = c.comoving_distance(self.z) * h
             volume = self.area * chi**2 * 299792.458 / (row[2] * c.E(self.z)) * h

@@ -140,7 +140,7 @@ def build(source: Path, destination: Path, verbose: bool = True) -> Path:
     raw = np.load(table).astype(float)
     if raw.shape[1] != spec.dim:
         raise ValueError(f"expected {spec.dim} training columns, got {raw.shape[1]}")
-    # Reference order is [Omegab, Omegam, H0, ns, A, w, wa, mnu] with A = As*1e9,
+    # Reference order is [Omegab, Omegacb, H0, ns, A, w, wa, mnu] with A = As*1e9,
     # which is the same order as theta_spec() apart from the amplitude units.
     raw[:, REFERENCE_AS_COLUMN] *= REFERENCE_AS_SCALE
     if raw[:, REFERENCE_AS_COLUMN].max() > bounds[REFERENCE_AS_COLUMN, 1]:

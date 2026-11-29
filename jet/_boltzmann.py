@@ -53,13 +53,13 @@ def _import_camb():
 def _camb_params(theta_row: np.ndarray, kmax: float, redshifts: np.ndarray):
     """Build the CAMB parameters shared by the fallback helpers."""
     camb = _import_camb()
-    Omegab, Omegam, H0, ns, As, w0, wa, mnu = (float(value) for value in theta_row)
+    Omegab, Omegacb, H0, ns, As, w0, wa, mnu = (float(value) for value in theta_row)
     h0 = H0 / 100.0
 
     params = camb.CAMBparams()
     params.set_cosmology(
         H0=H0,
-        omch2=(Omegam - Omegab) * h0 * h0,
+        omch2=(Omegacb - Omegab) * h0 * h0,
         ombh2=Omegab * h0 * h0,
         num_massive_neutrinos=0 if mnu == 0.0 else 1,
         standard_neutrino_neff=_NEFF,

@@ -10,7 +10,7 @@ from jet.inference.cluster import cosmology_vector, fumagalli2024_inputs
 class TestClusterInputs(unittest.TestCase):
     def setUp(self):
         self.parameters = dict(
-            Omegab=0.049, Omegam=0.31, H0=67.66, ns=0.9665, As=2.1e-9, w0=-1.0, wa=0.0, mnu=0.06
+            Omegab=0.049, Omegacb=0.31, H0=67.66, ns=0.9665, As=2.1e-9, w0=-1.0, wa=0.0, mnu=0.06
         )
 
     def tearDown(self):
@@ -18,7 +18,7 @@ class TestClusterInputs(unittest.TestCase):
 
     def test_all_native_parameters_are_preserved(self):
         for name, value in dict(
-            Omegab=0.05, Omegam=0.32, H0=70, ns=0.97, As=2.2e-9, w0=-0.9, wa=0.1, mnu=0.1
+            Omegab=0.05, Omegacb=0.32, H0=70, ns=0.97, As=2.2e-9, w0=-0.9, wa=0.1, mnu=0.1
         ).items():
             self.parameters[name] = value
         np.testing.assert_array_equal(
@@ -28,7 +28,7 @@ class TestClusterInputs(unittest.TestCase):
     def test_total_density_uses_current_hubble_and_neutrino_mass(self):
         for hubble, mass in [(60, 0.0), (70, 0.1), (80, 0.3)]:
             p = self.parameters.copy()
-            p.pop("Omegam")
+            p.pop("Omegacb")
             p.update(Omega_m=0.32, H0=hubble, mnu=mass)
             self.assertAlmostEqual(
                 cosmology_vector(p)[0, 1], 0.32 - mass / (93.14 * (hubble / 100) ** 2)
@@ -277,7 +277,7 @@ class TestTailAndMassResponse(unittest.TestCase):
         from jet.inference.cluster import ClusterForecast
 
         self.parameters = dict(
-            Omegab=0.049, Omegam=0.31, H0=67.66, ns=0.9665, As=2.1e-9, w0=-1.0, wa=0.0, mnu=0.06
+            Omegab=0.049, Omegacb=0.31, H0=67.66, ns=0.9665, As=2.1e-9, w0=-1.0, wa=0.0, mnu=0.06
         )
         self.model = ClusterForecast.__new__(ClusterForecast)
         self.model.z = np.array([0.2])

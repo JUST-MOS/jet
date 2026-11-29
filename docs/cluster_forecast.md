@@ -63,8 +63,8 @@ Both zero-scatter limits are defined. A selection callback can replace this
 kernel with any finite probability array of shape (bins, z, mass).
 
 All eight native parameters can be fixed, freed or assigned explicit priors:
-Omegab, Omegam, H0, ns, As, w0, wa and mnu.
-Native Omegam is Omega_cb; alternative Omega_m is total matter. Alternative
+Omegab, Omegacb, H0, ns, As, w0, wa and mnu.
+Native Omegacb is Omega_cb; alternative Omega_m is total matter. Alternative
 sigma8 is total-matter sigma8. Supply exactly one coordinate from each pair.
 Conversion uses the current H0 and mnu, including their derivative couplings.
 The power/halo response field is cb, with one massive neutrino species for

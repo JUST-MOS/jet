@@ -293,7 +293,7 @@ class TestBhmEmulator(unittest.TestCase):
 
     def test_different_cosmologies_give_different_answers(self) -> None:
         other = TRAINING_COSMOLOGY.copy()
-        other[1] += 0.05  # Omega_m
+        other[1] += 0.05  # Omega_cb
         first = self.emu.ratio_at(self.theta, z=0.5, lgden=-4.0)[0]
         second = self.emu.ratio_at(other[None, :], z=0.5, lgden=-4.0)[0]
         self.assertFalse(np.allclose(first, second))

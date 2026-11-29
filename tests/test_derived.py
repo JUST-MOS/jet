@@ -39,9 +39,9 @@ HAS_TOTAL_DATA = HAS_DATA and HAS_RATIO
 HAS_CAMB = importlib.util.find_spec("camb") is not None
 
 
-def _omegam_conversion() -> LinearCombination:
-    """``Omegam = Omegab + Omegac``, the reference relation used throughout."""
-    return LinearCombination("Omegam", "Omegac", {"Omegab": 1.0, "Omegac": 1.0})
+def _omegacb_conversion() -> LinearCombination:
+    """``Omegacb = Omegab + Omegac``, the reference relation used throughout."""
+    return LinearCombination("Omegacb", "Omegac", {"Omegab": 1.0, "Omegac": 1.0})
 
 
 def _cosmo_spec(derived=None) -> ParameterSpec:
@@ -74,7 +74,7 @@ class TestConversionProtocol(unittest.TestCase):
 
     def test_rejects_requires_overlapping_base(self) -> None:
         with self.assertRaises(ValueError):
-            LinearCombination("Omegam", "Omegac", {"Omegac": 1.0, "Omegam": 2.0})
+            LinearCombination("Omegacb", "Omegac", {"Omegac": 1.0, "Omegacb": 2.0})
 
     def test_rejects_duplicate_requires(self) -> None:
         # Neither public conversion can produce this -- LinearCombination takes
@@ -104,16 +104,16 @@ class TestConversionProtocol(unittest.TestCase):
             Duplicated()
 
     def test_missing_reports_absent_axes(self) -> None:
-        conversion = _omegam_conversion()
+        conversion = _omegacb_conversion()
         self.assertEqual(conversion.missing({"Omegab": 0}), ["Omegac"])
         self.assertEqual(conversion.missing({"Omegab": 0, "Omegac": 1}), [])
 
     def test_needs_lists_base_and_inputs(self) -> None:
-        self.assertEqual(set(_omegam_conversion().names), {"Omegab", "Omegac"})
+        self.assertEqual(set(_omegacb_conversion().names), {"Omegab", "Omegac"})
 
     def test_evaluating_without_the_axes_raises(self) -> None:
         with self.assertRaises(KeyError) as caught:
-            _omegam_conversion().to_derived(np.zeros((1, 1)), {"Omegab": 0})
+            _omegacb_conversion().to_derived(np.zeros((1, 1)), {"Omegab": 0})
         self.assertIn("Omegac", str(caught.exception))
 
     def test_unknown_kind_lists_registered(self) -> None:
@@ -144,7 +144,7 @@ class TestLinearCombination(unittest.TestCase):
     """The exact relation, where the assertions can be to machine precision."""
 
     def setUp(self) -> None:
-        self.conversion = _omegam_conversion()
+        self.conversion = _omegacb_conversion()
         self.columns = {"Omegab": 0, "Omegac": 1}
         self.X = np.array([[0.049, 0.260], [0.055, 0.300]])
 
@@ -170,15 +170,15 @@ class TestLinearCombination(unittest.TestCase):
 
     def test_rejects_unknown_base_axis(self) -> None:
         with self.assertRaises(ValueError):
-            LinearCombination("Omegam", "Omegac", {"Omegab": 1.0})
+            LinearCombination("Omegacb", "Omegac", {"Omegab": 1.0})
 
     def test_rejects_a_zero_coefficient_on_the_base(self) -> None:
         with self.assertRaises(ValueError):
-            LinearCombination("Omegam", "Omegac", {"Omegac": 0.0, "Omegab": 1.0})
+            LinearCombination("Omegacb", "Omegac", {"Omegac": 0.0, "Omegab": 1.0})
 
     def test_state_round_trip(self) -> None:
         rebuilt = conversion_from_state(_state_of(self.conversion))
-        self.assertEqual(rebuilt.name, "Omegam")
+        self.assertEqual(rebuilt.name, "Omegacb")
         self.assertEqual(rebuilt.base, "Omegac")
         np.testing.assert_allclose(
             rebuilt.to_derived(self.X, self.columns),
@@ -186,8 +186,8 @@ class TestLinearCombination(unittest.TestCase):
         )
 
     def test_hash_is_stable_and_content_dependent(self) -> None:
-        self.assertEqual(self.conversion.hash(), _omegam_conversion().hash())
-        other = LinearCombination("Omegam", "Omegac", {"Omegab": 2.0, "Omegac": 1.0})
+        self.assertEqual(self.conversion.hash(), _omegacb_conversion().hash())
+        other = LinearCombination("Omegacb", "Omegac", {"Omegab": 2.0, "Omegac": 1.0})
         self.assertNotEqual(self.conversion.hash(), other.hash())
 
 
@@ -195,26 +195,26 @@ class TestParameterSpecDerived(unittest.TestCase):
     """Declaring derived parameters on a spec, and the frame they expose."""
 
     def test_dim_is_unchanged_by_a_derived_parameter(self) -> None:
-        self.assertEqual(_cosmo_spec().dim, _cosmo_spec([_omegam_conversion()]).dim)
+        self.assertEqual(_cosmo_spec().dim, _cosmo_spec([_omegacb_conversion()]).dim)
 
     def test_names_does_not_gain_the_derived_name(self) -> None:
-        spec = _cosmo_spec([_omegam_conversion()])
-        self.assertNotIn("Omegam", spec.names)
-        self.assertEqual(spec.derived_names, ("Omegam",))
+        spec = _cosmo_spec([_omegacb_conversion()])
+        self.assertNotIn("Omegacb", spec.names)
+        self.assertEqual(spec.derived_names, ("Omegacb",))
 
     def test_has_derived_reflects_the_declaration(self) -> None:
         self.assertFalse(_cosmo_spec().has_derived)
-        self.assertTrue(_cosmo_spec([_omegam_conversion()]).has_derived)
+        self.assertTrue(_cosmo_spec([_omegacb_conversion()]).has_derived)
 
     def test_frame_renames_exactly_one_column(self) -> None:
-        frame = _cosmo_spec([_omegam_conversion()]).frame("Omegam")
-        self.assertEqual(frame.names, ("Omegab", "Omegam", "H0"))
+        frame = _cosmo_spec([_omegacb_conversion()]).frame("Omegacb")
+        self.assertEqual(frame.names, ("Omegab", "Omegacb", "H0"))
         self.assertEqual(frame.dim, 3)
         self.assertEqual(frame.base_names, ("Omegab", "Omegac", "H0"))
 
     def test_frame_of_an_undeclared_name_raises(self) -> None:
         with self.assertRaises(KeyError) as caught:
-            _cosmo_spec().frame("Omegam")
+            _cosmo_spec().frame("Omegacb")
         self.assertIn("derived parameters are []", str(caught.exception))
 
     def test_rejects_a_derived_name_that_shadows_an_axis(self) -> None:
@@ -225,19 +225,19 @@ class TestParameterSpecDerived(unittest.TestCase):
 
     def test_rejects_a_conversion_whose_inputs_are_absent(self) -> None:
         with self.assertRaises(ValueError) as caught:
-            _cosmo_spec([_omegam_conversion(), Sigma8FromAs()])
+            _cosmo_spec([_omegacb_conversion(), Sigma8FromAs()])
         self.assertIn("not declared on this spec", str(caught.exception))
 
     def test_rejects_a_non_conversion(self) -> None:
         with self.assertRaises(TypeError):
-            _cosmo_spec(["Omegam"])
+            _cosmo_spec(["Omegacb"])
 
     def test_rejects_duplicate_derived_names(self) -> None:
         with self.assertRaises(ValueError):
-            _cosmo_spec([_omegam_conversion(), _omegam_conversion()])
+            _cosmo_spec([_omegacb_conversion(), _omegacb_conversion()])
 
     def test_frame_converts_both_ways(self) -> None:
-        frame = _cosmo_spec([_omegam_conversion()]).frame("Omegam")
+        frame = _cosmo_spec([_omegacb_conversion()]).frame("Omegacb")
         base = np.array([[0.049, 0.261, 67.66]])
 
         derived = frame.from_base(base)
@@ -247,26 +247,26 @@ class TestParameterSpecDerived(unittest.TestCase):
         np.testing.assert_allclose(frame.to_base(derived), base, rtol=1e-15)
 
     def test_frame_validates_the_width(self) -> None:
-        frame = _cosmo_spec([_omegam_conversion()]).frame("Omegam")
+        frame = _cosmo_spec([_omegacb_conversion()]).frame("Omegacb")
         with self.assertRaises(ValueError):
             frame.to_base(np.zeros((2, 5)))
 
     def test_frame_accepts_a_single_row(self) -> None:
-        frame = _cosmo_spec([_omegam_conversion()]).frame("Omegam")
+        frame = _cosmo_spec([_omegacb_conversion()]).frame("Omegacb")
         self.assertEqual(frame.to_base(np.array([0.049, 0.31, 67.66])).shape, (1, 3))
 
     def test_subset_keeps_a_conversion_that_survives(self) -> None:
-        spec = _cosmo_spec([_omegam_conversion()])
-        self.assertEqual(spec.subset(names=["Omegab", "Omegac"]).derived_names, ("Omegam",))
+        spec = _cosmo_spec([_omegacb_conversion()])
+        self.assertEqual(spec.subset(names=["Omegab", "Omegac"]).derived_names, ("Omegacb",))
 
     def test_subset_drops_a_conversion_it_cannot_evaluate(self) -> None:
-        spec = _cosmo_spec([_omegam_conversion()])
+        spec = _cosmo_spec([_omegacb_conversion()])
         self.assertEqual(spec.subset(names=["Omegab", "H0"]).derived_names, ())
 
     def test_dict_round_trip_preserves_the_derived_declaration(self) -> None:
-        spec = _cosmo_spec([_omegam_conversion()])
+        spec = _cosmo_spec([_omegacb_conversion()])
         rebuilt = ParameterSpec.from_dict(json.loads(json.dumps(spec.to_dict())))
-        self.assertEqual(rebuilt.derived_names, ("Omegam",))
+        self.assertEqual(rebuilt.derived_names, ("Omegacb",))
         self.assertEqual(rebuilt, spec)
         self.assertEqual(rebuilt.hash(), spec.hash())
 
@@ -280,7 +280,7 @@ class TestParameterSpecDerived(unittest.TestCase):
         """
         plain = _cosmo_spec()
         terms = {"Omegab": 2.0, "Omegac": 1.0}
-        doubled = _cosmo_spec([LinearCombination("Omegam", "Omegac", terms)])
+        doubled = _cosmo_spec([LinearCombination("Omegacb", "Omegac", terms)])
 
         self.assertEqual(plain.hash(), doubled.hash())
         self.assertNotEqual(plain.to_dict(), doubled.to_dict())
@@ -297,7 +297,7 @@ class TestDerivedParametersWithAnEmulator(unittest.TestCase):
 
     def setUp(self) -> None:
         rng = np.random.default_rng(7)
-        self.spec = _cosmo_spec([_omegam_conversion()])
+        self.spec = _cosmo_spec([_omegacb_conversion()])
         self.y_spec = DataVectorSpec("demo", n_bins=2)
 
         bounds = self.spec.bounds_array()
@@ -309,7 +309,7 @@ class TestDerivedParametersWithAnEmulator(unittest.TestCase):
         ).fit(self.X, self.y)
 
     def test_converting_before_the_call_reproduces_the_base_frame(self) -> None:
-        frame = self.spec.frame("Omegam")
+        frame = self.spec.frame("Omegacb")
         derived = frame.from_base(self.X[:6])
         np.testing.assert_allclose(
             self.emulator.predict(frame.to_base(derived), return_std=False),
@@ -321,7 +321,7 @@ class TestDerivedParametersWithAnEmulator(unittest.TestCase):
         """A loaded model still names the frames its spec offers.
 
         The model cannot act on the declaration, but it carries it, so a caller
-        holding nothing but the bundle can find out that ``Omegam`` is available
+        holding nothing but the bundle can find out that ``Omegacb`` is available
         and convert through it.
         """
         import tempfile
@@ -331,8 +331,8 @@ class TestDerivedParametersWithAnEmulator(unittest.TestCase):
             path = self.emulator.save(Path(directory) / "framed.npz")
             restored = Emulator.load(path)
 
-        self.assertEqual(restored.x_spec.derived_names, ("Omegam",))
-        frame = restored.x_spec.frame("Omegam")
+        self.assertEqual(restored.x_spec.derived_names, ("Omegacb",))
+        frame = restored.x_spec.frame("Omegacb")
         np.testing.assert_allclose(
             restored.predict(frame.to_base(frame.from_base(self.X[:6])), return_std=False),
             self.emulator.predict(self.X[:6], return_std=False),
@@ -340,14 +340,14 @@ class TestDerivedParametersWithAnEmulator(unittest.TestCase):
         )
 
     def test_verify_catches_a_changed_axis_but_not_a_changed_declaration(self) -> None:
-        dropped = _cosmo_spec([_omegam_conversion()]).subset(["Omegab", "H0"])
+        dropped = _cosmo_spec([_omegacb_conversion()]).subset(["Omegab", "H0"])
         with self.assertRaises(ValueError):
             self.emulator.verify(x_spec=dropped)
 
         # A different conversion over the same axes is not a mismatch: the model
         # reads the axes, and the conversions are the caller's to choose.
         terms = {"Omegab": 2.0, "Omegac": 1.0}
-        doubled = _cosmo_spec([LinearCombination("Omegam", "Omegac", terms)])
+        doubled = _cosmo_spec([LinearCombination("Omegacb", "Omegac", terms)])
         self.emulator.verify(x_spec=doubled)
 
 
@@ -359,12 +359,12 @@ class TestSigma8FromAs(unittest.TestCase):
     #: cosmology below (including massive neutrinos).
     REFERENCE_SIGMA8 = 0.8104854320171299
 
-    #: Omegab, Omegam, H0, ns, As, w0, wa, mnu -- the emulator's own axes.
+    #: Omegab, Omegacb, H0, ns, As, w0, wa, mnu -- the emulator's own axes.
     COSMOLOGY = np.array([[0.049, 0.310, 67.66, 0.9665, 2.105e-9, -1.0, 0.0, 0.06]])
 
     COLUMNS = {
         "Omegab": 0,
-        "Omegam": 1,
+        "Omegacb": 1,
         "H0": 2,
         "ns": 3,
         "As": 4,
@@ -379,7 +379,7 @@ class TestSigma8FromAs(unittest.TestCase):
         cls.spec = ParameterSpec(
             [
                 Param("Omegab", (0.04, 0.06)),
-                Param("Omegam", (0.24, 0.40)),
+                Param("Omegacb", (0.24, 0.40)),
                 Param("H0", (60.0, 80.0)),
                 Param("ns", (0.92, 1.00)),
                 Param("As", (1.7e-9, 2.5e-9)),

@@ -760,10 +760,10 @@ class _ReferenceProbes:
 
         class _HmfProbe:
             def set_cosmology(probe_self, row: np.ndarray) -> None:
-                Omegab, Omegam, H0, ns, As, w0, wa, mnu = row
+                Omegab, Omegacb, H0, ns, As, w0, wa, mnu = row
                 emulator.set_cosmos(
                     Omegab=Omegab,
-                    Omegac=Omegam - Omegab,
+                    Omegac=Omegacb - Omegab,
                     H0=H0,
                     As=As,
                     ns=ns,
@@ -799,10 +799,10 @@ class _ReferenceProbes:
 
         class _XihmProbe:
             def set_cosmology(probe_self, row: np.ndarray) -> None:
-                Omegab, Omegam, H0, ns, As, w0, wa, mnu = row
+                Omegab, Omegacb, H0, ns, As, w0, wa, mnu = row
                 emulator.set_cosmos(
                     Omegab=Omegab,
-                    Omegac=Omegam - Omegab,
+                    Omegac=Omegacb - Omegab,
                     H0=H0,
                     As=As,
                     ns=ns,

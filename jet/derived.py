@@ -359,7 +359,7 @@ class Sigma8FromAs(Conversion):
     kind = "sigma8_as"
 
     #: Cosmological axes the bundled emulator is trained on, in its own order.
-    PKLIN_PARAMETERS = ("Omegab", "Omegam", "H0", "ns", "As", "w0", "wa", "mnu")
+    PKLIN_PARAMETERS = ("Omegab", "Omegacb", "H0", "ns", "As", "w0", "wa", "mnu")
 
     def __init__(
         self,
@@ -379,7 +379,7 @@ class Sigma8FromAs(Conversion):
             base,
             # PKLIN_PARAMETERS minus the amplitude, which the inversion solves
             # for rather than reads.
-            requires=("Omegab", "Omegam", "H0", "ns", "w0", "wa", "mnu"),
+            requires=("Omegab", "Omegacb", "H0", "ns", "w0", "wa", "mnu"),
         )
         if R <= 0.0:
             raise ValueError(f"R must be positive, got {R}")
@@ -436,7 +436,7 @@ class Sigma8FromAs(Conversion):
         X = np.asarray(X, dtype=float)
         values = {
             "Omegab": X[:, columns["Omegab"]],
-            "Omegam": X[:, columns["Omegam"]],
+            "Omegacb": X[:, columns["Omegacb"]],
             "H0": X[:, columns["H0"]],
             "ns": X[:, columns["ns"]],
             "As": As,

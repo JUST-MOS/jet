@@ -378,10 +378,10 @@ def _verify_baseline(cosmologies: np.ndarray, source: Path) -> None:
 
     worst = 0.0
     for row in cosmologies:
-        Omegab, Omegam, H0, ns, As, w0, wa, mnu = row
+        Omegab, Omegacb, H0, ns, As, w0, wa, mnu = row
         reference.set_cosmos(
             Omegab=Omegab,
-            Omegac=Omegam - Omegab,
+            Omegac=Omegacb - Omegab,
             H0=H0,
             As=As,
             ns=ns,
@@ -423,10 +423,10 @@ def _verify_end_to_end(cosmologies: np.ndarray, path: Path, source: Path) -> Non
     worst_cumulative = 0.0
     worst_differential = 0.0
     for row in cosmologies:
-        Omegab, Omegam, H0, ns, As, w0, wa, mnu = row
+        Omegab, Omegacb, H0, ns, As, w0, wa, mnu = row
         reference.set_cosmos(
             Omegab=Omegab,
-            Omegac=Omegam - Omegab,
+            Omegac=Omegacb - Omegab,
             H0=H0,
             As=As,
             ns=ns,

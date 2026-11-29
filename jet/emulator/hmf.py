@@ -254,7 +254,7 @@ def theta_spec() -> ParameterSpec:
     The same eight cosmological parameters as the power-spectrum bundle,
     declared once in :func:`jet.cosmology.cosmo_parameter_spec`. The column
     order — which is also the order of any ``theta`` array this module
-    accepts — is ``Omegab, Omegam, H0, ns, As, w0, wa, mnu``: a flat
+    accepts — is ``Omegab, Omegacb, H0, ns, As, w0, wa, mnu``: a flat
     ``w0waCDM`` cosmology with the two dark-energy parameters free and
     ``mnu`` the sum of neutrino masses in eV. Names and bounds are available
     programmatically::
@@ -332,7 +332,7 @@ def _lagrangian_radius(M: np.ndarray, cosmo: Cosmology) -> np.ndarray:
     Uses the baryon-plus-cold-dark-matter density, matching the reference's
     ``Pcb=True`` convention.
     """
-    rho_m = cosmo.rho_crit * cosmo.Omegam
+    rho_m = cosmo.rho_crit * cosmo.Omegacb
     return (3.0 * M / (4.0 * np.pi * rho_m)) ** (1.0 / 3.0)
 
 
@@ -427,7 +427,7 @@ def _castro23_terms(
     for row, parameters in enumerate(theta):
         cosmo = Cosmology(
             Omegab=parameters[columns["Omegab"]],
-            Omegam=parameters[columns["Omegam"]],
+            Omegacb=parameters[columns["Omegacb"]],
             H0=parameters[columns["H0"]],
             w0=parameters[columns["w0"]],
             wa=parameters[columns["wa"]],
@@ -438,7 +438,7 @@ def _castro23_terms(
         # what the baseline is defined against -- not a total-matter one.
         power = np.log10(_power_spectrum(parameters, pk_emulator))
         radius = _lagrangian_radius(M, cosmo)
-        rho_m = cosmo.rho_crit * cosmo.Omegam
+        rho_m = cosmo.rho_crit * cosmo.Omegacb
 
         for index, redshift in enumerate(z):
             # The requested redshift need not be one of the twelve the emulator
@@ -572,7 +572,7 @@ def castro23_bias(
         columns = _column_indices()
         cosmo = Cosmology(
             Omegab=parameters[columns["Omegab"]],
-            Omegam=parameters[columns["Omegam"]],
+            Omegacb=parameters[columns["Omegacb"]],
             H0=parameters[columns["H0"]],
             w0=parameters[columns["w0"]],
             wa=parameters[columns["wa"]],
