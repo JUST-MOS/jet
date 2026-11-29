@@ -20,7 +20,7 @@ jobs:
     uses: ./.github/workflows/bump-version.yml
     with:
       bump_type: patch
-      create-release: true
+      create-release: false
 
   bump-minor:
     if: ${{ github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'bump:minor') }}
@@ -28,7 +28,7 @@ jobs:
     uses: ./.github/workflows/bump-version.yml
     with:
       bump_type: minor
-      create-release: true
+      create-release: false
 
   bump-major:
     if: ${{ github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'bump:major') }}
@@ -36,7 +36,7 @@ jobs:
     uses: ./.github/workflows/bump-version.yml
     with:
       bump_type: major
-      create-release: true
+      create-release: false
 
   merge-dev:
     needs: [bump-patch, bump-minor, bump-major]
