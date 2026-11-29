@@ -65,5 +65,5 @@ jobs:
       - name: Merge main back into dev
         run: |
           git checkout dev
-          git merge main
+          git merge main -B dev origin/dev
           git push origin dev
