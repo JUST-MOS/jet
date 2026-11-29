@@ -227,10 +227,10 @@ def _reference_sigma8(source: Path, thetas: np.ndarray) -> np.ndarray | None:
     emulator = CBaseEmulator(verbose=False)
     out = []
     for theta in thetas:
-        Omegab, Omegam, H0, ns, As, w0, wa, mnu = theta
+        Omegab, Omegacb, H0, ns, As, w0, wa, mnu = theta
         emulator.set_cosmos(
             Omegab=Omegab,
-            Omegac=Omegam - Omegab,
+            Omegac=Omegacb - Omegab,
             H0=H0,
             # ``thetas`` are in the reference's A*1e9 units; set_cosmos wants
             # the physical amplitude.

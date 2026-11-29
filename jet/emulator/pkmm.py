@@ -110,7 +110,7 @@ def total_pk(
     Parameters
     ----------
     theta : ndarray of shape (n, 8)
-        Cosmological parameters in ``theta_spec`` order. ``Omegam`` is the
+        Cosmological parameters in ``theta_spec`` order. ``Omegacb`` is the
         CDM+baryon density and ``mnu`` the neutrino mass sum in eV.
     pcb : ndarray of shape (n, N_BINS), optional
         CDM+baryon spectrum. Defaults to the bundled P(k) emulator.
@@ -146,9 +146,9 @@ def total_pk(
 
     h0 = values[massive, 2] / 100.0
     omeganu = values[massive, 7] * MNU_TO_OMEGA_H2 / h0**2
-    omegam = values[massive, 1]
-    omega_m = omegam + omeganu
-    f_cb = (omegam / omega_m)[:, None]
+    omegacb = values[massive, 1]
+    omega_m = omegacb + omeganu
+    f_cb = (omegacb / omega_m)[:, None]
     f_nu = (omeganu / omega_m)[:, None]
     out[massive] = pcb[massive] * (f_cb + f_nu * np.sqrt(ratio)) ** 2
     return out

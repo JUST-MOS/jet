@@ -581,7 +581,7 @@ class TestXiHMEmulator(unittest.TestCase):
     def test_different_cosmologies_give_different_answers(self) -> None:
         """The reference caches its interpolator across cosmologies; this must not."""
         other = TRAINING_COSMOLOGY.copy()
-        other[1] += 0.05  # Omega_m
+        other[1] += 0.05  # Omega_cb
         first = self.emu.brhm(self.theta, z=0.5, lgden=-4.0, r=10.0)[0]
         second = self.emu.brhm(other[None, :], z=0.5, lgden=-4.0, r=10.0)[0]
         repeated = self.emu.brhm(self.theta, z=0.5, lgden=-4.0, r=10.0)[0]

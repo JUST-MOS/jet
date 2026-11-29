@@ -133,7 +133,7 @@ class TestCosmology(unittest.TestCase):
     """The expansion history and the two matter densities."""
 
     def setUp(self):
-        self.cosmo = Cosmology(Omegab=0.049, Omegam=0.31, H0=67.66, w0=-1.0, wa=0.0, mnu=0.06)
+        self.cosmo = Cosmology(Omegab=0.049, Omegacb=0.31, H0=67.66, w0=-1.0, wa=0.0, mnu=0.06)
 
     def test_hubble_parameter_is_normalised_today_to_within_the_reference_drift(self):
         r"""``E(0)`` is one, but not to machine precision.
@@ -174,13 +174,13 @@ class TestCosmology(unittest.TestCase):
         self.assertTrue(np.all(difference < 1e-2))
 
     def test_massless_neutrinos_leave_radiation_unchanged_in_the_density_split(self):
-        massive = Cosmology(Omegab=0.049, Omegam=0.31, H0=67.66, mnu=0.06)
-        massless = Cosmology(Omegab=0.049, Omegam=0.31, H0=67.66, mnu=0.0)
+        massive = Cosmology(Omegab=0.049, Omegacb=0.31, H0=67.66, mnu=0.06)
+        massless = Cosmology(Omegab=0.049, Omegacb=0.31, H0=67.66, mnu=0.0)
         self.assertGreater(massive.Omeganu, 0.0)
         self.assertEqual(massless.Omeganu, 0.0)
         # Both must still close the universe.
         for cosmo in (massive, massless):
-            total = cosmo.Omegam + cosmo.Omeganu + cosmo.OmegaR + cosmo.OmegaL
+            total = cosmo.Omegacb + cosmo.Omeganu + cosmo.OmegaR + cosmo.OmegaL
             self.assertAlmostEqual(total, 1.0, places=14)
 
     def test_dark_energy_is_a_constant_for_a_cosmological_constant(self):
@@ -192,11 +192,11 @@ class TestCosmology(unittest.TestCase):
 
     def test_rejects_a_negative_cdm_density(self):
         with self.assertRaises(ValueError):
-            Cosmology(Omegab=0.06, Omegam=0.05, H0=67.66)
+            Cosmology(Omegab=0.06, Omegacb=0.05, H0=67.66)
 
     def test_rejects_negative_neutrino_mass(self):
         with self.assertRaises(ValueError):
-            Cosmology(Omegab=0.049, Omegam=0.31, H0=67.66, mnu=-0.1)
+            Cosmology(Omegab=0.049, Omegacb=0.31, H0=67.66, mnu=-0.1)
 
     def test_parameter_spec_is_the_reference_box(self):
         spec = cosmo_parameter_spec()

@@ -168,7 +168,7 @@ class Cosmology:
     ----------
     Omegab : float
         Baryon density parameter today.
-    Omegam : float
+    Omegacb : float
         Baryon plus cold dark matter density today, i.e. matter *excluding*
         massive neutrinos. This is the reference implementation's convention and
         the one its power-spectrum emulator is trained in.
@@ -189,16 +189,16 @@ class Cosmology:
     def __init__(
         self,
         Omegab: float,
-        Omegam: float,
+        Omegacb: float,
         H0: float,
         w0: float = -1.0,
         wa: float = 0.0,
         mnu: float = 0.0,
     ) -> None:
-        if Omegam <= Omegab:
+        if Omegacb <= Omegab:
             raise ValueError(
-                f"Omegam must exceed Omegab so that Omega_cdm stays positive, "
-                f"got Omegam={Omegam} and Omegab={Omegab}"
+                f"Omegacb must exceed Omegab so that Omega_cdm stays positive, "
+                f"got Omegacb={Omegacb} and Omegab={Omegab}"
             )
         if H0 <= 0.0:
             raise ValueError(f"H0 must be positive, got {H0}")
@@ -206,8 +206,8 @@ class Cosmology:
             raise ValueError(f"mnu must be non-negative, got {mnu}")
 
         self.Omegab = float(Omegab)
-        self.Omegam = float(Omegam)
-        self.Omegac = self.Omegam - self.Omegab
+        self.Omegacb = float(Omegacb)
+        self.Omegac = self.Omegacb - self.Omegab
         self.h0 = float(H0) / 100.0
         self.mnu = float(mnu)
         self.w0 = float(w0)
@@ -227,8 +227,8 @@ class Cosmology:
         self.Omegag = OMEGA_GAMMA_H2 / self.h0**2
         self.f_nnu = 7.0 / 8.0 * GAMMA_NU**4 * self.Nur
         self.OmegaR = self.Omegag * (1.0 + self.f_nnu)
-        self.OmegaL = 1.0 - self.Omegam - self.Omeganu - self.OmegaR
-        self.OmegaM = self.Omegam + self.Omeganu
+        self.OmegaL = 1.0 - self.Omegacb - self.Omeganu - self.OmegaR
+        self.OmegaM = self.Omegacb + self.Omeganu
         self.rho_crit = RHO_CRIT
 
         # Comoving-distance cache. The key is checked on every call so that
@@ -239,7 +239,7 @@ class Cosmology:
 
     def __repr__(self) -> str:
         return (
-            f"Cosmology(Omegab={self.Omegab:g}, Omegam={self.Omegam:g}, "
+            f"Cosmology(Omegab={self.Omegab:g}, Omegacb={self.Omegacb:g}, "
             f"H0={self.h0 * 100:g}, w0={self.w0:g}, wa={self.wa:g}, mnu={self.mnu:g})"
         )
 
@@ -301,7 +301,7 @@ class Cosmology:
                 self.OmegaM * (1.0 + z) ** 3 + self.OmegaR * (1.0 + z) ** 4 + dark_energy
             )
         return np.sqrt(
-            self.Omegam * (1.0 + z) ** 3
+            self.Omegacb * (1.0 + z) ** 3
             + self.neutrino_density_times_hubble_squared(z)
             + self.OmegaR * (1.0 + z) ** 4
             + dark_energy
@@ -325,7 +325,7 @@ class Cosmology:
             Baryon plus cold dark matter density parameter, same shape as ``z``.
         """
         z = np.atleast_1d(np.asarray(z, dtype=float))
-        return self.Omegam * (1.0 + z) ** 3 / self.E(z) ** 2
+        return self.Omegacb * (1.0 + z) ** 3 / self.E(z) ** 2
 
     def omega_m(self, z: float | np.ndarray) -> np.ndarray:
         r"""Return :math:`\Omega_M(z)`, matter *including* massive neutrinos.
@@ -397,7 +397,7 @@ class Cosmology:
         a_low = min(a_min, _COMOVING_A_MIN)
         key = (
             self.Omegab,
-            self.Omegam,
+            self.Omegacb,
             self.h0,
             self.w0,
             self.wa,
@@ -439,7 +439,7 @@ def cosmo_parameter_spec() -> ParameterSpec:
     only create a way for the two to drift apart.
 
     The column order — which is also the order of any ``theta`` array every
-    bundled emulator accepts — is ``Omegab, Omegam, H0, ns, As, w0, wa, mnu``:
+    bundled emulator accepts — is ``Omegab, Omegacb, H0, ns, As, w0, wa, mnu``:
     a flat ``w0waCDM`` cosmology with the two dark-energy parameters free and
     ``mnu`` the sum of neutrino masses in eV. Names and bounds are available
     programmatically::
@@ -457,7 +457,7 @@ def cosmo_parameter_spec() -> ParameterSpec:
     return ParameterSpec(
         [
             Param("Omegab", bounds=(0.04, 0.06), block="cosmo", doc="Omega_b"),
-            Param("Omegam", bounds=(0.24, 0.40), block="cosmo", doc="Omega_b + Omega_c"),
+            Param("Omegacb", bounds=(0.24, 0.40), block="cosmo", doc="Omega_b + Omega_c"),
             Param("H0", bounds=(60.0, 80.0), block="cosmo", doc="km/s/Mpc"),
             Param("ns", bounds=(0.92, 1.00), block="cosmo"),
             Param("As", bounds=(1.7e-9, 2.5e-9), block="cosmo", doc="A_s, not A_s * 1e9"),

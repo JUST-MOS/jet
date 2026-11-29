@@ -118,7 +118,7 @@ class TestBaryonSpec(unittest.TestCase):
     def test_no_cosmological_parameter_leaks_in(self) -> None:
         """The model has no cosmological axis, so a cosmic column would be a lie."""
         self.assertNotIn("cosmo", theta_spec().blocks)
-        for name in ("Omegab", "Omegam", "H0", "ns", "As", "w0", "wa", "mnu"):
+        for name in ("Omegab", "Omegacb", "H0", "ns", "As", "w0", "wa", "mnu"):
             self.assertNotIn(name, theta_spec().names)
 
     def test_bounds_are_the_reference_limits(self) -> None:

@@ -137,7 +137,7 @@ class TestComovingDistance(unittest.TestCase):
     def setUp(self):
         self.cosmo = Cosmology(
             Omegab=0.055,
-            Omegam=0.35140742,
+            Omegacb=0.35140742,
             H0=63.6,
             w0=-0.42,
             wa=-1.75,

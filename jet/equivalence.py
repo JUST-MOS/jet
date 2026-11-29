@@ -37,9 +37,9 @@ neutrinos otherwise. The degenerate three-species split is not supported here.
 Parameters are passed as an eight-column ``theta`` array in the order of
 :func:`jet.cosmology.cosmo_parameter_spec`::
 
-    Omegab, Omegam, H0, ns, As, w0, wa, mnu
+    Omegab, Omegacb, H0, ns, As, w0, wa, mnu
 
-``Omegam`` is the baryon-plus-CDM density, *excluding* massive neutrinos, and
+``Omegacb`` is the baryon-plus-CDM density, *excluding* massive neutrinos, and
 ``As`` is the physical amplitude (not ``As * 1e9``). A single sample may be
 passed as a one-dimensional array; outputs always keep the sample axis, so a
 single sample returns shape ``(1, n_z)``.
@@ -75,7 +75,7 @@ __all__ = [
 ]
 
 #: Column order of the ``theta`` arrays accepted by this module.
-PARAMETER_NAMES = ("Omegab", "Omegam", "H0", "ns", "As", "w0", "wa", "mnu")
+PARAMETER_NAMES = ("Omegab", "Omegacb", "H0", "ns", "As", "w0", "wa", "mnu")
 
 #: Default redshift of the last-scattering surface.
 ZSTAR = 1100.0
@@ -181,7 +181,7 @@ def _make_cosmology(row: np.ndarray, w0: float, wa: float) -> Cosmology:
     """Build a :class:`Cosmology` from a ``theta`` row and auxiliary DE values."""
     return Cosmology(
         Omegab=row[0],
-        Omegam=row[1],
+        Omegacb=row[1],
         H0=row[2],
         w0=w0,
         wa=wa,
@@ -233,7 +233,7 @@ class _DistanceGrid:
             base = self.cosmo.OmegaM * (1.0 + z_grid) ** 3 + self.cosmo.OmegaR * (1.0 + z_grid) ** 4
         else:
             base = (
-                self.cosmo.Omegam * (1.0 + z_grid) ** 3
+                self.cosmo.Omegacb * (1.0 + z_grid) ** 3
                 + self.cosmo.neutrino_density_times_hubble_squared(z_grid)
                 + self.cosmo.OmegaR * (1.0 + z_grid) ** 4
             )
@@ -342,7 +342,7 @@ def _normalise_sigma8_type(sigma8_type: str) -> str:
 
 def _class_params(row: np.ndarray, z: np.ndarray) -> dict:
     """CLASS parameters matching ``CEmulator.utils.useCLASS``."""
-    Omegab, Omegam, H0, ns, As, w0, wa, mnu = row
+    Omegab, Omegacb, H0, ns, As, w0, wa, mnu = row
     h0 = H0 / 100.0
     params = {
         "output": "mPk",
@@ -354,7 +354,7 @@ def _class_params(row: np.ndarray, z: np.ndarray) -> dict:
         "wa_fld": float(wa),
         "w0_fld": float(w0),
         "Omega_b": float(Omegab),
-        "Omega_cdm": float(Omegam - Omegab),
+        "Omega_cdm": float(Omegacb - Omegab),
         # CLASS expects a comma-separated string, formatted exactly as the
         # reference's get_cosmo_class does.
         "z_pk": ", ".join(f"{zz:.4f}" for zz in np.atleast_1d(z)),
@@ -645,7 +645,7 @@ def spectral_equivalence_de(
     Parameters
     ----------
     theta : array-like of shape (8,) or (n, 8)
-        Cosmological parameters in :data:`PARAMETER_NAMES` order. ``Omegam``
+        Cosmological parameters in :data:`PARAMETER_NAMES` order. ``Omegacb``
         excludes massive neutrinos and ``As`` is the physical amplitude.
     z : array-like of shape (n_z,)
         Redshifts at which the auxiliary model is constructed.

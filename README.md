@@ -16,7 +16,7 @@
 | `jet.catalog` | halo catalogs → HOD galaxy catalogs | interface only |
 | `jet.estimator` | galaxy/halo samples → measured statistics | interface only |
 | `jet.emulator` | parameters → statistics; train, save, load, predict | **implemented** |
-| `jet.inference` | statistics + covariance → parameter posterior | interface only |
+| `jet.inference` | cluster Fisher forecasts; likelihood/sampling interfaces | **cluster forecast implemented** |
 
 `jet` does not run N-body simulations or halo finders. It takes halo catalogs
 produced upstream and works downwards. The shared vocabulary is
@@ -70,7 +70,7 @@ Every bundled emulator (P(k), HMF, ...) is trained on the same flat
 | # | name | bounds | meaning |
 |---|------|--------|---------|
 | 0 | `Omegab` | (0.04, 0.06) | baryon density |
-| 1 | `Omegam` | (0.24, 0.40) | total matter density (not include neutrino) |
+| 1 | `Omegacb` | (0.24, 0.40) | CDM + baryon density (excluding massive neutrinos) |
 | 2 | `H0` | (60.0, 80.0) | Hubble constant [km/s/Mpc] |
 | 3 | `ns` | (0.92, 1.00) | scalar spectral index |
 | 4 | `As` | (1.7e-9, 2.5e-9) | primordial amplitude (not A_s×10⁹) |
@@ -88,6 +88,11 @@ spec = theta_spec()
 print(spec.names)  # the 8 names, in column order
 print(spec.bounds_array())  # (8, 2) lower/upper bounds per column
 ```
+
+Native `Omegacb = Omegac + Omegab` excludes massive neutrinos; forecast
+`Omega_m` denotes total matter. Named inputs now use `Omegacb`.
+Standard eight-axis weight bundles with the legacy density label are
+validated and relabelled on load, without changing their numerical arrays.
 
 ## Quickstart
 
@@ -151,8 +156,8 @@ from jet.spec import ParameterSpec
 spec = ParameterSpec(list(cosmo_parameter_spec()), derived=[Sigma8FromAs()])
 frame = spec.frame("sigma8")
 
-# columns: Omegab, Omegam, H0, ns, sigma8, w0, wa, mnu
-# Note Omegam only contains the cold dark matter and baryon contributions, not neutrinos.
+# columns: Omegab, Omegacb, H0, ns, sigma8, w0, wa, mnu
+# Note Omegacb only contains the cold dark matter and baryon contributions, not neutrinos.
 theta_sigma8 = np.array([[0.049, 0.31, 67.66, 0.9665, 0.81, -1.0, 0.0, 0.06]])
 
 theta_as = frame.to_base(theta_sigma8)
@@ -348,7 +353,7 @@ the **total-matter** `sigma8(z)` (including massive neutrinos) matches as well:
 import numpy as np
 from jet.equivalence import spectral_equivalence_as, spectral_equivalence_de
 
-# Omegab, Omegam, H0, ns, As, w0, wa, mnu
+# Omegab, Omegacb, H0, ns, As, w0, wa, mnu
 theta = np.array([0.05, 0.31, 68.0, 0.965, 2.1e-9, -1.1, 0.2, 0.06])
 z = np.array([0.5, 1.0, 2.0])
 
@@ -357,7 +362,7 @@ w0, wa, err = spectral_equivalence_de(theta, z, return_error=True)
 As_eq = spectral_equivalence_as(theta, z, w0, wa)
 ```
 
-`Omegam` is baryons plus cold dark matter, excluding massive neutrinos, and
+`Omegacb` is baryons plus cold dark matter, excluding massive neutrinos, and
 `As` is the physical amplitude. Both functions accept a single eight-column
 row or a batch of rows and always keep the sample axis, returning `(1, n_z)` or
 `(n, n_z)`.
@@ -416,6 +421,36 @@ not. The low-level `spectral_equivalence_*` functions keep their original
 warning behaviour. See
 [`examples/spectral_equivalence_example.py`](examples/spectral_equivalence_example.py)
 for both the in-box and the `As_eq`-out-of-box walkthroughs.
+
+## Cluster cosmology forecast
+
+`jet.inference` provides Fisher forecasts from cluster abundance and compressed
+weak-lensing masses, with configurable cosmology, mass–richness relation (MOR),
+and optional Poisson + SSC covariance.
+
+```bash
+python examples/cluster_forecast_minimal.py
+```
+
+The example varies Omega_m, sigma8 and three MOR parameters. Set `include_ssc`
+to enable SSC. It saves the numerical forecast and three figures: counts,
+lensing masses and the MOR with intrinsic scatter; all free-parameter contours;
+and cosmological contours with MOR marginalized.
+
+This is an Asimov synthetic benchmark using F24 survey conditions and mass
+precision, a hybrid emulator/revised-Castro23 HMF, and the literature Omega_m
+lensing-mass response. See [the forecast documentation](docs/cluster_forecast.md)
+for assumptions and JSON-driven runs. Developer acceptance scripts are in
+[tools/validation](tools/validation/).
+
+The multi-redshift dark-energy example is
+`python examples/cluster_forecast_w0wa.py --output /tmp/cluster-w0wa`.
+It varies `Omega_m, sigma8, w0, wa` and three MOR parameters, uses
+`w0=-0.42, wa=-1.75` with per-redshift spectral equivalence, and saves a
+MOR-marginalized four-parameter cosmology contour. Its additional-redshift
+mass errors are a synthetic count-scaled benchmark; see the
+[forecast documentation](docs/cluster_forecast.md#multi-redshift-w0-wa-example)
+for assumptions and the optional `--include-ssc` setting.
 
 ## Repository layout
 
@@ -529,7 +564,7 @@ from jet.derived import Sigma8FromAs
 x_spec = ParameterSpec(
     [
         Param("Omegab", ...),
-        Param("Omegam", ...),
+        Param("Omegacb", ...),
         Param("H0", ...),
         Param("ns", ...),
         Param("As", bounds=(1.7e-9, 2.5e-9)),
@@ -565,7 +600,7 @@ tells you which frames are available.
 > clone has no `jet/data/pklin.gp.npz`, so `Sigma8FromAs` raises
 > `FileNotFoundError` explaining how to obtain it. Generate it with
 > `python tools/build_pklin_bundle.py`, or point `$JET_DATA_DIR` at a copy.
-> Everything else works without it — `Omegam` needs no data at all.
+> Everything else works without it — `Omegacb` needs no data at all.
 
 ### Weight files
 
