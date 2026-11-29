@@ -73,6 +73,8 @@ def _plot_contours(result, indices, filename, title):
     labels = {
         "Omega_m": r"$\Omega_m$",
         "sigma8": r"$\sigma_8$",
+        "w0": r"$w_0$",
+        "wa": r"$w_a$",
         "lnA": r"$\ln A_\lambda$",
         "B": r"$B_\lambda$",
         "scatter": r"$\sigma_{\ln\lambda}$",

@@ -280,6 +280,8 @@ class TestTailAndMassResponse(unittest.TestCase):
             Omegab=0.049, Omegacb=0.31, H0=67.66, ns=0.9665, As=2.1e-9, w0=-1.0, wa=0.0, mnu=0.06
         )
         self.model = ClusterForecast.__new__(ClusterForecast)
+        self.model.spectral_equivalence = False
+        self.model._target_cache = {}
         self.model.z = np.array([0.2])
         self.model.wz = np.ones(1)
         self.model.mass = np.array([20.0, 100.0])
@@ -322,3 +324,98 @@ class TestTailAndMassResponse(unittest.TestCase):
         np.testing.assert_allclose(
             result["data"][2:], np.log(result["mean_mass"] / 1e14) - response
         )
+
+
+class TestSpectralForecast(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+
+        self.parameters = dict(
+            Omegab=0.049,
+            Omegacb=0.31,
+            H0=67.66,
+            ns=0.9665,
+            As=2.1e-9,
+            w0=-0.42,
+            wa=-1.75,
+            mnu=0.06,
+            lnA=3.0,
+            B=0.65,
+            scatter=0.25,
+        )
+        self.z = np.array([0.1, 0.5])
+        self.rows = []
+        self.patches = [
+            patch("jet.inference.cluster.builtin_hmf_mass_support", return_value=(1e12, 1e15)),
+            patch("jet.emulator.hmf.HMFEmulator.load"),
+            patch("jet.inference.cluster.forecast_hmf", side_effect=self._hmf),
+            patch("jet.equivalence.EquivalentCosmology", side_effect=self._equivalent),
+        ]
+        self.mocks = [p.start() for p in self.patches]
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+
+    def _equivalent(self, theta, **kwargs):
+        from unittest.mock import Mock
+
+        target = np.asarray(theta).reshape(8)
+
+        def mapped(z):
+            rows = np.tile(target, (len(z), 1))
+            rows[:, 5] = -0.9 + 0.02 * np.asarray(z) + 0.01 * target[5]
+            rows[:, 6] = 0.0
+            return rows
+
+        return Mock(theta_as=target, theta=mapped)
+
+    def _hmf(self, theta, z, mass, **kwargs):
+        self.rows.append((np.array(theta), np.array(z)))
+        shape = (1, len(mass))
+        phi = np.full(shape, np.exp(theta[5]))
+        return dict(
+            dndlnM=phi,
+            formula_component=phi * 0.2,
+            tail_component=phi * 0.2,
+            formula_weight=np.full(shape, 0.2),
+            fallback_mask=np.zeros(shape, bool),
+            mass_support=np.array([[1e12, 1e15]]),
+        )
+
+    def test_target_geometry_and_remapping_at_each_perturbation(self):
+        from jet.cosmology import Cosmology
+        from jet.inference.cluster import ClusterForecast
+
+        inputs = dict(
+            area_deg2=10000,
+            z_edges=np.array([0.0, 0.3, 0.8]),
+            richness_edges=np.array([1.0, 1000.0]),
+        )
+        model = ClusterForecast(
+            inputs,
+            self.z,
+            np.array([0.1, 0.1]),
+            np.array([1e14, 2e14]),
+            np.ones(2),
+            spectral_equivalence=True,
+        )
+        base = model.predict(self.parameters)
+        expected = Cosmology(Omegab=0.049, Omegacb=0.31, H0=67.66, w0=-0.42, wa=-1.75, mnu=0.06)
+        np.testing.assert_allclose(base["chi"], expected.comoving_distance(self.z) * 0.6766)
+        self.assertEqual(len(self.rows), 2)
+        self.assertNotEqual(self.rows[0][0][5], self.rows[1][0][5])
+        conversion_calls = self.mocks[3].call_count
+        model.predict(dict(self.parameters, lnA=3.01))
+        self.assertEqual(self.mocks[3].call_count, conversion_calls)
+        self.assertEqual(len(self.rows), 2)
+        model.predict(dict(self.parameters, w0=-0.41))
+        self.assertEqual(len(self.rows), 4)
+        self.assertNotEqual(self.rows[0][0][5], self.rows[2][0][5])
+        np.testing.assert_allclose(base["auxiliary_cosmology"][:, 6], 0.0)
+
+    def test_native_mode_still_rejects_outside_dark_energy(self):
+        with self.assertRaises(ValueError):
+            cosmology_vector(
+                {k: v for k, v in self.parameters.items() if k not in ("lnA", "B", "scatter")}
+            )

@@ -221,3 +221,83 @@ Result snapshots include figures, JSON reports, NPZ arrays, configuration,
 quadrature and the verification-completion source/weight provenance.
 The tail stress results retained from the earlier accepted run preserve
 their own configuration and provenance under the tail subdirectory.
+
+
+## Multi-redshift w0-wa example
+
+Run `python examples/cluster_forecast_w0wa.py --output /tmp/cluster-w0wa`.
+Add `--include-ssc` for Poisson + counts SSC. The default is Poisson counts
+plus compressed lensing masses. CAMB is required for the out-of-box target.
+
+The target has `w0=-0.42, wa=-1.75` (user-specified DESI best-fit example),
+with the other fiducials inherited from the minimal synthetic benchmark.
+The free parameters are total `Omega_m`, total-matter `sigma8(z=0)`, `w0`,
+`wa`, `lnA`, `B`, and `scatter`. MOR evolution `C=0` and the remaining
+cosmological parameters are fixed. The four-parameter cosmology triangle uses
+the full seven-parameter inverse, marginalizing the three MOR parameters.
+This does not marginalize uncertainties in MOR evolution.
+
+Representative redshifts are `[0.1,0.25,0.5]`; the explicitly chosen continuous
+observed-redshift boundaries are `[0.025,0.175,0.375,0.625]`. The representatives
+are labels, not quadrature nodes or the geometric midpoints of these bins.
+The area remains 10000 square degrees and the five richness bins are unchanged.
+The prediction integrates the true-redshift distribution with photo-z leakage,
+including the regions outside the observed bin edges.
+
+For every cosmology in the five-point derivative stencil, `EquivalentCosmology`
+recomputes an auxiliary model at every true-redshift quadrature node, matching
+distance from that redshift to recombination and total-matter sigma8(z).
+Both the emulated HMF and its revised Castro23 mass-tail completion use that
+auxiliary model. Distances, volume and the literature total-Omega_m mass remapping
+use the original target model. The transition mass is fixed across the stencil.
+The auxiliary eight-parameter rows must be in the training box, including As;
+failure is explicit. An out-of-box target in w0/wa is intentional and is not
+evaluated directly by the halo emulator. Optional SSC uses the same auxiliary
+models for bias and Pcb, with target distances, and includes cross-redshift
+covariance; it is an equivalence approximation, not a separately calibrated SSC
+model.
+
+The mass noise is a synthetic extension of the original F24-inspired benchmark,
+not new F24 observations. For richness bin r and redshift bin i,
+stat_dex(i,r) = stat_dex_F24(r) sqrt(N_ref(r)/N_fid(i,r)), where N_ref is
+predicted at the same fiducial in the original observed interval [0.1,0.3].
+This assumes unchanged per-cluster mass-measurement quality with redshift.
+All statistical terms are independent and calibration systematics are fully
+correlated across all richness and redshift bins. The resulting covariance is
+fixed at the fiducial during differentiation. The literature Omega_m-only
+compressed-mass response is also extrapolated to the added redshift bins;
+no independent w0/wa lensing-geometry response is introduced.
+
+Outputs are `forecast.npz`, `observables.png` (Asimov data and fiducial best fit)
+and `contours_cosmology.png`. The NPZ includes the full Fisher/Jacobian,
+target and fiducial auxiliary cosmologies, mass-noise terms, quadrature, and
+cumulative first-one/two/three-redshift-bin Fisher matrices using the same fixed
+fiducial noise. An unresolved cumulative Fisher is stored as NaN covariance,
+without a pseudoinverse. Local Gaussian contours are not bounded posteriors.
+
+The default per-segment redshift order is 16 for Poisson and 32 with SSC.
+Use `--step-factor 0.5` and `--step-factor 1.5` for derivative checks, and
+`--z-order 32 --mass-order 512` for quadrature checks. Spectral-equivalence
+auxiliary solutions are selected by the existing bounded optimizer and are
+not unique; derivative stability must be checked before scientific use.
+
+The saved actual_formula_count_fraction should be inspected for the added
+redshift bins. High-richness bins can be dominated by the fitting-formula
+completion. Earlier tail-sensitivity results for the low-redshift Omega_m-sigma8
+benchmark do not validate the new w0-wa constraints.
+
+Completed reruns can be compared using
+`python tools/validation/validate_cluster_w0wa.py BASELINE/forecast.npz OTHER/forecast.npz`.
+The validator requires finite errors and less than one-percent changes in
+whitened Jacobian columns and marginalized parameter errors.
+
+
+Validation of this example (2026-11-29): the Poisson seven-parameter run is full
+rank, with marginalized sigma(Omega_m)=0.0141929, sigma(sigma8)=0.0154417,
+sigma(w0)=0.223523 and sigma(wa)=1.24955. Comparing z-order 16 / mass-order 256
+against z-order 8 / mass-order 512 changes any marginal error by at most
+0.043% and a whitened Jacobian column by at most 0.042%. A reduced-order
+(z-order 2 / mass-order 64) half-step check changes any marginal error by at
+most 0.012%; it is a derivative diagnostic, not the delivered forecast.
+The SSC switch has been exercised end-to-end at reduced order only; precision
+convergence of the new SSC configuration is still unvalidated.

@@ -443,6 +443,15 @@ lensing-mass response. See [the forecast documentation](docs/cluster_forecast.md
 for assumptions and JSON-driven runs. Developer acceptance scripts are in
 [tools/validation](tools/validation/).
 
+The multi-redshift dark-energy example is
+`python examples/cluster_forecast_w0wa.py --output /tmp/cluster-w0wa`.
+It varies `Omega_m, sigma8, w0, wa` and three MOR parameters, uses
+`w0=-0.42, wa=-1.75` with per-redshift spectral equivalence, and saves a
+MOR-marginalized four-parameter cosmology contour. Its additional-redshift
+mass errors are a synthetic count-scaled benchmark; see the
+[forecast documentation](docs/cluster_forecast.md#multi-redshift-w0-wa-example)
+for assumptions and the optional `--include-ssc` setting.
+
 ## Repository layout
 
 ```

@@ -9,7 +9,7 @@ from jet.derived import Sigma8FromAs
 from jet.spec import ParameterSpec
 
 
-def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
+def cosmology_vector(parameters: Mapping[str, float], *, spectral_equivalence=False) -> np.ndarray:
     """Convert a complete named cosmology to the native eight emulator axes.
 
     Parameters
@@ -17,11 +17,15 @@ def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
     parameters : mapping
         Native names, allowing sigma8 instead of As and Omega_m (total matter)
         instead of Omegacb (cold matter plus baryons).
+    spectral_equivalence : bool, optional
+        Permit out-of-box w0/wa and CAMB-backed sigma8 conversion. The
+        returned vector is the target; auxiliary mapping occurs downstream.
 
     Returns
     -------
     ndarray
-        Shape (1, 8), validated against the native parameter box.
+        Shape (1, 8). With spectral_equivalence=True only dark-energy axes
+        may leave the box; sigma8 conversion then permits CAMB fallback.
     """
     spec = cosmo_parameter_spec()
     values = dict(parameters)
@@ -44,6 +48,10 @@ def cosmology_vector(parameters: Mapping[str, float]) -> np.ndarray:
     if values["Omegab"] >= values["Omegacb"]:
         raise ValueError("Omegab must be smaller than cold-matter Omegacb")
     row = np.array([[values[amplitude if name == "As" else name] for name in spec.names]])
+    if spectral_equivalence:
+        from jet.equivalence import EquivalentCosmology
+
+        return EquivalentCosmology(row, use_sigma8=amplitude == "sigma8").theta_as[None, :]
     if amplitude == "sigma8":
         frame = ParameterSpec(list(spec), derived=[Sigma8FromAs()]).frame("sigma8")
         row = frame.to_base(row)
@@ -316,10 +324,23 @@ class ClusterForecast:
         Function (mass, z, parameters) returning (n_bins, n_z, n_mass).
     transition_dex : float
         Width of the revised-Castro23 high-mass transition.
+    spectral_equivalence : bool, optional
+        Map halo statistics and SSC power to per-redshift auxiliary cosmologies.
+        Target cosmology still supplies distances, volume and WL density response.
+        Every derivative evaluation recomputes the mapping. Default is false.
     """
 
     def __init__(
-        self, inputs, z, z_weights, mass, logmass_weights, *, selection=None, transition_dex=0.1
+        self,
+        inputs,
+        z,
+        z_weights,
+        mass,
+        logmass_weights,
+        *,
+        selection=None,
+        transition_dex=0.1,
+        spectral_equivalence=False,
     ):
         self.inputs = {
             k: np.array(v, copy=True) if isinstance(v, np.ndarray) else v for k, v in inputs.items()
@@ -340,7 +361,9 @@ class ClusterForecast:
         self.upper = builtin_hmf_mass_support(self.z)[1]
         self.transition_dex = transition_dex
         self.selection = selection
+        self.spectral_equivalence = bool(spectral_equivalence)
         self._cache = {}
+        self._target_cache = {}
 
     def predict(self, parameters, *, with_bias=False):
         """Return means and explicit fitting-formula contribution fractions."""
@@ -349,7 +372,13 @@ class ClusterForecast:
 
         names = set(cosmo_parameter_spec().names) | {"sigma8", "Omega_m"}
         cosmo_inputs = {k: v for k, v in parameters.items() if k in names}
-        native = cosmology_vector(cosmo_inputs)
+        target_key = (self.spectral_equivalence, tuple(sorted(cosmo_inputs.items())))
+        if target_key not in self._target_cache:
+            native = cosmology_vector(cosmo_inputs, spectral_equivalence=self.spectral_equivalence)
+            if len(self._target_cache) >= 32:
+                self._target_cache.pop(next(iter(self._target_cache)))
+            self._target_cache[target_key] = native
+        native = self._target_cache[target_key].copy()
         key = tuple(native[0])
         if key not in self._cache:
             row = native[0]
@@ -359,14 +388,45 @@ class ClusterForecast:
             h = row[2] / 100
             chi = c.comoving_distance(self.z) * h
             volume = self.area * chi**2 * 299792.458 / (row[2] * c.E(self.z)) * h
-            prediction = forecast_hmf(
-                native,
-                self.z,
-                self.mass,
-                transition_dex=self.transition_dex,
-                safe_mass_upper=self.upper,
-            )
-            if len(self._cache) >= 16:
+            if self.spectral_equivalence:
+                from jet.emulator.hmf import HMFEmulator
+                from jet.equivalence import EquivalentCosmology
+
+                equivalent = EquivalentCosmology(native, use_sigma8=False)
+                auxiliary = equivalent.theta(self.z)
+                cosmo_parameter_spec().require_within_bounds(auxiliary)
+                emulator = HMFEmulator.load()
+                parts = [
+                    forecast_hmf(
+                        theta,
+                        [zz],
+                        self.mass,
+                        hmf=emulator,
+                        transition_dex=self.transition_dex,
+                        safe_mass_upper=self.upper,
+                    )
+                    for theta, zz in zip(auxiliary, self.z, strict=True)
+                ]
+                prediction = dict(parts[0])
+                for field in (
+                    "dndlnM",
+                    "formula_component",
+                    "tail_component",
+                    "fallback_mask",
+                    "formula_weight",
+                    "mass_support",
+                ):
+                    prediction[field] = np.concatenate([part[field] for part in parts], axis=0)
+                prediction["auxiliary_cosmology"] = auxiliary
+            else:
+                prediction = forecast_hmf(
+                    native,
+                    self.z,
+                    self.mass,
+                    transition_dex=self.transition_dex,
+                    safe_mass_upper=self.upper,
+                )
+            if len(self._cache) >= (32 if self.spectral_equivalence else 16):
                 self._cache.pop(next(iter(self._cache)))
             self._cache[key] = (prediction, chi, volume)
         prediction, chi, volume = self._cache[key]
@@ -404,7 +464,17 @@ class ClusterForecast:
         with np.errstate(over="raise", invalid="raise"):
             tail_change = prediction["tail_component"] * np.expm1(delta)
         density = prediction["dndlnM"] + tail_change
-        bias = castro23_bias(native, z=self.z, M=self.mass)[0] if with_bias else None
+        bias = None
+        if with_bias:
+            if self.spectral_equivalence:
+                bias = np.concatenate(
+                    [
+                        castro23_bias(theta[None, :], z=[zz], M=self.mass)[0]
+                        for theta, zz in zip(prediction["auxiliary_cosmology"], self.z, strict=True)
+                    ]
+                )
+            else:
+                bias = castro23_bias(native, z=self.z, M=self.mass)[0]
         out = integrate_cluster_moments(density, q, self.mass, self.wm, self.wz * volume, bias)
         counts = out["counts"]
         slope = np.asarray(self.inputs.get("mass_geometry_slope_ln", np.zeros(counts.size)))
@@ -437,6 +507,8 @@ class ClusterForecast:
         out["mass_geometry_response"] = slope * (total_density - reference)
         out["chi"] = chi
         out["native_cosmology"] = native
+        if self.spectral_equivalence:
+            out["auxiliary_cosmology"] = prediction["auxiliary_cosmology"].copy()
         return out
 
     def ssc(self, prediction, k, k_weights, *, lmax=32):
@@ -448,8 +520,20 @@ class ClusterForecast:
         grid = k_grid()
         if not k.size or np.any(k < grid[0]) or np.any(k > grid[-1]):
             raise ValueError("SSC k outside power-spectrum training grid")
-        pk = load_pklin_emulator().predict(prediction["native_cosmology"], return_std=False)
-        power = 10.0 ** log_pk_at_k(np.log10(pk), k, z=self.z)[0]
+        emulator = load_pklin_emulator()
+        if self.spectral_equivalence:
+            power = np.concatenate(
+                [
+                    10.0
+                    ** log_pk_at_k(
+                        np.log10(emulator.predict(theta[None, :], return_std=False)), k, z=[zz]
+                    )[0]
+                    for theta, zz in zip(prediction["auxiliary_cosmology"], self.z, strict=True)
+                ]
+            )
+        else:
+            pk = emulator.predict(prediction["native_cosmology"], return_std=False)
+            power = 10.0 ** log_pk_at_k(np.log10(pk), k, z=self.z)[0]
         rn = prediction["count_response_weighted"] / self.wz
         ry = prediction["logmass_response_weighted"] / self.wz
         target = self.inputs.get("ssc_targets", "counts")
