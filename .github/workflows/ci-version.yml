@@ -64,8 +64,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
       - name: Merge main back into dev
         run: |
-          - name: Merge main back into dev
-        run: |
           git checkout -B dev origin/dev
           git merge main -m "Merge main into dev after PR #${{ github.event.pull_request.number }}"
           git push origin dev
