@@ -75,15 +75,24 @@ def _camb_params(theta_row: np.ndarray, kmax: float, redshifts: np.ndarray):
     return params
 
 
-def _transfer_indices(results, z: np.ndarray) -> list[int]:
-    """Return the CAMB storage index of every requested redshift."""
-    transfer_z = np.asarray(results.transfer_redshifts, dtype=float)
+def _redshift_axis(z):
+    """Return unique redshifts, their reconstruction indices and CAMB's limit."""
+    values = np.atleast_1d(np.asarray(z, dtype=float))
+    if values.ndim != 1 or not values.size or not np.isfinite(values).all():
+        raise ValueError("redshifts must be a finite nonempty vector")
+    unique, inverse = np.unique(values, return_inverse=True)
+    return unique, inverse, int(_import_camb().model.max_transfer_redshifts)
+
+
+def _redshift_indices(available, requested):
+    """Match the nearest stored redshift, including closely spaced nodes."""
+    available = np.asarray(available, dtype=float)
     indices = []
-    for zz in np.atleast_1d(z):
-        matches = np.flatnonzero(np.isclose(transfer_z, zz))
-        if matches.size == 0:
+    for zz in requested:
+        index = int(np.argmin(np.abs(available - zz)))
+        if not np.isclose(available[index], zz, rtol=1e-10, atol=1e-12):
             raise RuntimeError(f"CAMB did not return results at z={zz}")
-        indices.append(int(matches[0]))
+        indices.append(index)
     return indices
 
 
@@ -106,32 +115,34 @@ def camb_sigma8(
     R : float, optional
         Smoothing radius in :math:`\mathrm{Mpc}/h`.
     z : float or array-like, optional
-        Redshift(s).
+        Redshift(s). Large requests are split at CAMB's compiled limit;
+        output order and duplicates are preserved.
     kmax : float, optional
         Maximum wavenumber in :math:`1/\mathrm{Mpc}`.
 
     Returns
     -------
     ndarray
-        :math:`\sigma_{R,\mathrm{cb}}` at every requested redshift.
+        :math:`\sigma_{R,\mathrm{tot}}` at every requested redshift.
     """
     camb = _import_camb()
-    z_values = np.atleast_1d(np.asarray(z, dtype=float))
-    params = _camb_params(theta_row, kmax, z_values)
-    results = camb.get_results(params)
-    indices = _transfer_indices(results, z_values)
-
-    values = []
-    for index in indices:
-        sigma = results.get_sigmaR(
-            R=R,
-            z_indices=index,
-            hubble_units=True,
-            var1="delta_tot",
-            var2="delta_tot",
-        )
-        values.append(float(np.asarray(sigma).reshape(-1)[0]))
-    return np.array(values)
+    redshifts, inverse, limit = _redshift_axis(z)
+    values = np.empty(redshifts.size)
+    for start in range(0, redshifts.size, limit):
+        batch = redshifts[start : start + limit]
+        params = _camb_params(theta_row, kmax, batch)
+        results = camb.get_results(params)
+        indices = _redshift_indices(results.transfer_redshifts, batch)
+        for offset, index in enumerate(indices):
+            sigma = results.get_sigmaR(
+                R=R,
+                z_indices=index,
+                hubble_units=True,
+                var1="delta_tot",
+                var2="delta_tot",
+            )
+            values[start + offset] = float(np.asarray(sigma).reshape(-1)[0])
+    return values[inverse]
 
 
 def camb_matter_power(
@@ -149,7 +160,8 @@ def camb_matter_power(
     k : ndarray
         Wavenumbers in :math:`h/\mathrm{Mpc}`.
     z : ndarray
-        Redshifts.
+        Redshifts. Large requests are split at CAMB's compiled limit;
+        output order and duplicates are preserved.
     kmax : float, optional
         Maximum wavenumber in :math:`1/\mathrm{Mpc}`.
 
@@ -160,38 +172,30 @@ def camb_matter_power(
     """
     camb = _import_camb()
     k_values = np.atleast_1d(np.asarray(k, dtype=float))
-    z_values = np.atleast_1d(np.asarray(z, dtype=float))
+    redshifts, inverse, limit = _redshift_axis(z)
     if np.any(k_values <= 0.0):
         raise ValueError(f"k must be positive, got {k_values.min()}")
 
-    params = _camb_params(theta_row, kmax, z_values)
-    results = camb.get_results(params)
-
-    # Sample CAMB's own linear spectrum over the requested k range and
-    # interpolate in log-log. The returned kh is in h/Mpc and PK in
-    # (Mpc/h)^3, matching the emulator's convention.
-    minkh = float(k_values.min())
-    maxkh = float(k_values.max())
-    kh, z_out, pk = results.get_matter_power_spectrum(
-        minkh=minkh,
-        maxkh=maxkh,
-        npoints=max(1000, k_values.size),
-        var1="delta_nonu",
-        var2="delta_nonu",
-    )
-    kh = np.asarray(kh, dtype=float)
-    z_out = np.asarray(z_out, dtype=float)
-    pk = np.atleast_2d(np.asarray(pk, dtype=float))
-
-    out = np.empty((z_values.size, k_values.size), dtype=float)
+    # Each batch uses the same log-k interpolation and physical conventions.
+    out = np.empty((redshifts.size, k_values.size), dtype=float)
     log_k = np.log(k_values)
-    for index, redshift in enumerate(z_values):
-        matches = np.flatnonzero(np.isclose(z_out, redshift))
-        if matches.size == 0:
-            raise RuntimeError(f"CAMB did not return P(k) at z={redshift}")
-        row = pk[int(matches[0])]
-        out[index] = np.exp(np.interp(log_k, np.log(kh), np.log(row)))
-    return out
+    for start in range(0, redshifts.size, limit):
+        batch = redshifts[start : start + limit]
+        params = _camb_params(theta_row, kmax, batch)
+        results = camb.get_results(params)
+        kh, z_out, pk = results.get_matter_power_spectrum(
+            minkh=float(k_values.min()),
+            maxkh=float(k_values.max()),
+            npoints=max(1000, k_values.size),
+            var1="delta_nonu",
+            var2="delta_nonu",
+        )
+        kh = np.asarray(kh, dtype=float)
+        pk = np.atleast_2d(np.asarray(pk, dtype=float))
+        indices = _redshift_indices(z_out, batch)
+        for offset, index in enumerate(indices):
+            out[start + offset] = np.exp(np.interp(log_k, np.log(kh), np.log(pk[index])))
+    return out[inverse]
 
 
 class CambPkProvider:

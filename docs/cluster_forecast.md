@@ -299,5 +299,55 @@ against z-order 8 / mass-order 512 changes any marginal error by at most
 0.043% and a whitened Jacobian column by at most 0.042%. A reduced-order
 (z-order 2 / mass-order 64) half-step check changes any marginal error by at
 most 0.012%; it is a derivative diagnostic, not the delivered forecast.
-The SSC switch has been exercised end-to-end at reduced order only; precision
-convergence of the new SSC configuration is still unvalidated.
+The dark-energy SSC integral has now passed the one-percent numerical acceptance
+checks described below.
+
+
+The shared CAMB helpers automatically split large redshift requests at CAMB's
+compiled transfer-redshift limit. This preserves all quadrature nodes, original
+ordering and duplicates for both total-matter sigma_R and cb P(k). Close
+redshift nodes are matched by their nearest stored value. Regression tests
+include real-CAMB 384-node requests across the batch boundary.
+
+The SSC-specific acceptance driver is
+`tools/validation/validate_cluster_w0wa_ssc.py`; it uses the already validated
+Poisson mean Jacobians and fixes the mean/noise while independently refining the
+fiducial SSC integral. Its numerical acceptance threshold is one percent for
+normalized SSC, all seven marginal errors and the w0-wa ellipse FoM.
+
+
+SSC acceptance uses the validated z-order 16 mean/Jacobian and its fixed mass
+noise, with fiducial SSC responses at z-order 32 (384 nodes) and mass-order 256.
+The same Jacobian is used for all SSC scans, isolating covariance integration;
+the independent z8/m512 versus z16/m256 Jacobian comparison is also propagated
+through SSC. This is not a new full derivative run on every refined SSC grid.
+
+| Refinement | Max SSC diagonal change | Max marginal-error change |
+|---|---:|---:|
+| Redshift order 32 to 64 | 0.000000674% | 0.0000000593% |
+| Mass order 256 to 512 | 0.023985% | 0.002199% |
+| k samples 2400 to 4800 | 0.0000321% | 0.0000132% |
+| kmax 0.3 to 0.4 h/Mpc | 0.001142% | 0.000202% |
+| lmax 64 to 128 | 0.311063% | 0.015892% |
+
+Raising kmin from 1e-5 to 2e-5 h/Mpc also passes. The Jacobian cross-check under
+SSC changes any marginal error by at most 0.0416%. The largest dark-energy FoM
+change in the accepted scans is 0.0165%. All SSC matrices are symmetric and PSD;
+parameter covariance increases relative to the no-SSC case, and lensing masses
+receive no SSC in the default counts-only configuration.
+
+The default Poisson + SSC marginalized errors are sigma(Omega_m)=0.0220149,
+sigma(sigma8)=0.0204345, sigma(w0)=0.408767 and sigma(wa)=1.98449.
+These remain conditional on the synthetic MOR, C=0, idealized mass noise,
+Omega_m-only lensing response and the hybrid HMF.
+
+A lower redshift order of 16 is not robust to the high-k cutoff check: changing
+kmax from 0.3 to 0.4 produces a 5.48% SSC diagonal change, whereas the converged
+higher-order result changes by only 0.00114%. Keep the SSC default z-order 32.
+The compiled CAMB redshift limit is handled by batching, not by removing nodes.
+
+The acceptance driver writes report.json, source/response checkpoints,
+forecast_ssc_validated.npz, observables_ssc.png and contours_cosmology_ssc.png.
+The exported forecast explicitly records separate mean and SSC redshift grids.
+This verifies the fixed-covariance SSC calculation; it does not calibrate the
+scientific approximations or replace a full posterior analysis.
