@@ -33,8 +33,8 @@ from jet.emulator.pklin import theta_spec
 from jet.equivalence import EquivalentCosmology, spectral_equivalence_as, spectral_equivalence_de
 
 # theta columns:
-#   Omegab, Omegam, H0, ns, As, w0, wa, mnu
-# Omegam is baryons + cold dark matter, excluding massive neutrinos. As is the
+#   Omegab, Omegacb, H0, ns, As, w0, wa, mnu
+# Omegacb is baryons + cold dark matter, excluding massive neutrinos. As is the
 # physical amplitude, not As * 1e9.
 theta_reference = np.array(
     [0.055, 0.35140742, 63.6, 0.964, 2.082644720532909e-09, -0.42, -1.75, 0.06]

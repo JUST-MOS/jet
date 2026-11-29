@@ -185,6 +185,34 @@ def save_bundle(
     return path
 
 
+def _load_x_spec(manifest: dict[str, Any]) -> ParameterSpec:
+    """Canonicalize the legacy cb label only in the standard eight-axis layout."""
+    data = manifest["x_spec"]
+    legacy_name = "Omegam"
+    legacy_axes = ("Omegab", legacy_name, "H0", "ns", "As", "w0", "wa", "mnu")
+    if tuple(axis["name"] for axis in data["params"]) != legacy_axes:
+        return ParameterSpec.from_dict(data)
+
+    original = ParameterSpec.from_dict({"params": data["params"]})
+    if manifest.get("x_spec_hash") != original.hash():
+        raise ValueError("legacy cosmology input-spec hash does not match its axes")
+
+    def rename(value):
+        if isinstance(value, str):
+            return "Omegacb" if value == legacy_name else value
+        if isinstance(value, list):
+            return [rename(item) for item in value]
+        if isinstance(value, dict):
+            return {rename(key): rename(item) for key, item in value.items()}
+        return value
+
+    spec = ParameterSpec.from_dict(rename(data))
+    manifest["source_x_spec_hash"] = original.hash()
+    manifest["x_spec"] = spec.to_dict()
+    manifest["x_spec_hash"] = spec.hash()
+    return spec
+
+
 def load_bundle(path: str | os.PathLike[str]) -> dict[str, Any]:
     """Read a bundle back into specs, fitted chains and a fitted backend.
 
@@ -222,6 +250,7 @@ def load_bundle(path: str | os.PathLike[str]) -> dict[str, Any]:
             "this build understands 1)"
         )
 
+    x_spec = _load_x_spec(manifest)
     x_chain = _rebuild_chain("x", manifest.get("x_chain", []), arrays)
     y_chain = _rebuild_chain("y", manifest.get("y_chain", []), arrays)
 
@@ -240,7 +269,7 @@ def load_bundle(path: str | os.PathLike[str]) -> dict[str, Any]:
     }
 
     return {
-        "x_spec": ParameterSpec.from_dict(manifest["x_spec"]),
+        "x_spec": x_spec,
         "y_spec": DataVectorSpec.from_dict(manifest["y_spec"]),
         "x_chain": x_chain,
         "y_chain": y_chain,

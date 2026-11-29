@@ -1,0 +1,60 @@
+{
+  "fiducial": {
+    "Omegab": 0.049,
+    "Omega_m": 0.31,
+    "H0": 67.66,
+    "ns": 0.9665,
+    "sigma8": 0.81,
+    "w0": -1.0,
+    "wa": 0.0,
+    "mnu": 0.06,
+    "lnA": 2.969593615944296,
+    "B": 0.6485,
+    "C": 0.0,
+    "scatter": 0.25
+  },
+  "steps": {
+    "Omega_m": 0.002,
+    "sigma8": 0.002
+  },
+  "scales": {
+    "Omega_m": 0.1,
+    "sigma8": 0.1
+  },
+  "z_order": 32,
+  "z_breaks": [
+    0.03,
+    0.1,
+    0.2,
+    0.25,
+    0.3,
+    0.4
+  ],
+  "mass_order": 256,
+  "mass_range": [
+    1000000000000.0,
+    1e+16
+  ],
+  "transition_dex": 0.1,
+  "k_range": [
+    1e-05,
+    0.3
+  ],
+  "k_nodes": 2400,
+  "lmax": 64,
+  "scientific_validation": "synthetic_MOR_F24_observing_conditions_hybrid_tail",
+  "tail_sensitivity": [
+    {
+      "tail_ln_amplitude": -0.05
+    },
+    {
+      "tail_ln_amplitude": 0.05
+    },
+    {
+      "tail_slope": -0.05
+    },
+    {
+      "tail_slope": 0.05
+    }
+  ]
+}
