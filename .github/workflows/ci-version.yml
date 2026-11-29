@@ -60,8 +60,8 @@ jobs:
           fetch-depth: 0
       - name: Configure Git
         run: |
-          git config [invalid URL] "github-actions[bot]"
-          git config [invalid URL] "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
       - name: Merge main back into dev
         run: |
           git checkout -B dev origin/dev
