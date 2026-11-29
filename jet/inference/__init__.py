@@ -1,8 +1,9 @@
 """
 Parameter inference from measured statistics, using an emulator as the model.
 
-**Design stage only.** Interfaces and decisions are recorded; no implementation
-is provided yet.
+Cluster Fisher forecasting is implemented in :mod:`jet.inference.cluster`,
+with numerical information and SSC helpers. The general likelihood and sampler
+interfaces below remain design-stage only.
 
 Pipeline position
 -----------------
@@ -51,6 +52,7 @@ Open questions
 
 from __future__ import annotations
 
+from .cluster import ClusterForecast, run_cluster_forecast
 from .inference import Likelihood, Sampler
 
-__all__ = ["Likelihood", "Sampler"]
+__all__ = ["Likelihood", "Sampler", "ClusterForecast", "run_cluster_forecast"]

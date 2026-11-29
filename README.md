@@ -16,7 +16,7 @@
 | `jet.catalog` | halo catalogs → HOD galaxy catalogs | interface only |
 | `jet.estimator` | galaxy/halo samples → measured statistics | interface only |
 | `jet.emulator` | parameters → statistics; train, save, load, predict | **implemented** |
-| `jet.inference` | statistics + covariance → parameter posterior | interface only |
+| `jet.inference` | cluster Fisher forecasts; likelihood/sampling interfaces | **cluster forecast implemented** |
 
 `jet` does not run N-body simulations or halo finders. It takes halo catalogs
 produced upstream and works downwards. The shared vocabulary is
@@ -416,6 +416,27 @@ not. The low-level `spectral_equivalence_*` functions keep their original
 warning behaviour. See
 [`examples/spectral_equivalence_example.py`](examples/spectral_equivalence_example.py)
 for both the in-box and the `As_eq`-out-of-box walkthroughs.
+
+## Cluster cosmology forecast
+
+`jet.inference` provides Fisher forecasts from cluster abundance and compressed
+weak-lensing masses, with configurable cosmology, mass–richness relation (MOR),
+and optional Poisson + SSC covariance.
+
+```bash
+python examples/cluster_forecast_minimal.py
+```
+
+The example varies Omega_m, sigma8 and three MOR parameters. Set `include_ssc`
+to enable SSC. It saves the numerical forecast and three figures: counts,
+lensing masses and the MOR with intrinsic scatter; all free-parameter contours;
+and cosmological contours with MOR marginalized.
+
+This is an Asimov synthetic benchmark using F24 survey conditions and mass
+precision, a hybrid emulator/revised-Castro23 HMF, and the literature Omega_m
+lensing-mass response. See [the forecast documentation](docs/cluster_forecast.md)
+for assumptions and JSON-driven runs. Developer acceptance scripts are in
+[tools/validation](tools/validation/).
 
 ## Repository layout
 
