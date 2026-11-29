@@ -58,5 +58,5 @@ jobs:
       - name: Merge main back into dev
         run: |
           git checkout dev
-          git merge main --no-ff -m "Merge main into dev after version bump"
+          git merge main
           git push origin dev
