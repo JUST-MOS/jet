@@ -49,3 +49,21 @@ The report retains the failed lower-resolution cutoff diagnostic to explain
 why z-order 16 is not the SSC default. Completed checks produce a fixed-mean
 SSC forecast and its observables/cosmology figures. The mean/Jacobian and
 SSC quadrature grids are explicitly separate in the exported NPZ.
+
+
+### HMF-model control
+
+`compare_cluster_hmf.py` compares the seven-parameter DESI-fiducial hybrid
+forecast against recalibrated Castro23 at all masses, holding the supplied
+hybrid mass covariance fixed. Required artifacts are passed with
+`--reference` (Poisson), `--reference-ssc` (the accepted fixed-mean SSC forecast),
+`--ssc-responses` (z32 response checkpoint), `--hmf-stencils` (the same
+fiducial HMF derivative stencils), and `--output`.
+
+The driver computes formula-only mean/Jacobian and half-step forecasts,
+recomputes SSC at z32 and z64, saves fixed-reference covariance controls, and
+overlays cosmology contours, observables and four HMF parameter derivatives.
+It checks that the unchanged hybrid reproduces its saved HMF values bitwise,
+that mass noise is identical, and that step and SSC refinements change the
+errors by less than one percent. The standard example supports the simpler
+user-facing `--hmf-model castro23` switch.

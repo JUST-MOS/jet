@@ -239,7 +239,16 @@ def builtin_hmf_mass_support(redshifts):
     return float(lower), float(upper)
 
 
-def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe_mass_upper=None):
+def forecast_hmf(
+    theta,
+    redshifts,
+    masses,
+    hmf=None,
+    *,
+    transition_dex=0.1,
+    safe_mass_upper=None,
+    hmf_model="hybrid",
+):
     """Blend emulation into revised Castro23 within common high-mass support.
 
     Parameters
@@ -255,6 +264,10 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     safe_mass_upper : float, optional
         Fixed upper boundary shared by all derivative evaluations. Must not
         exceed common training support for the supplied redshift nodes.
+    hmf_model : {"hybrid", "castro23"}, optional
+        Default hybrid blends emulation into the revised formula. Castro23
+        uses the same recalibrated formula at every mass, without an HMF GP.
+        The reference tail-perturbation threshold is retained in both modes.
 
     Returns
     -------
@@ -264,6 +277,8 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     """
     from jet.emulator.hmf import HMFEmulator, castro23_dndlnM
 
+    if hmf_model not in ("hybrid", "castro23"):
+        raise ValueError("hmf_model must be hybrid or castro23")
     native = np.atleast_2d(np.asarray(theta, float))
     if native.shape != (1, 8) or not np.isfinite(native).all():
         raise ValueError("one finite native cosmology required")
@@ -289,6 +304,8 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     formula_weight = x**3 * (10.0 + x * (-15.0 + 6.0 * x))
     formula_weight[m >= upper] = 1.0
     formula_weight[m < lower] = 1.0
+    if hmf_model == "castro23":
+        formula_weight[:] = 1.0
     formula = np.asarray(castro23_dndlnM(native, z=z, M=m))[0]
     values = formula.copy()
     mi = np.flatnonzero(formula_weight < 1.0)
@@ -308,6 +325,7 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
         "transition_dex": float(transition_dex),
         "mass_support": supports,
         "fallback_model": "revised_Castro23_RockstarM200m",
+        "hmf_model": hmf_model,
     }
 
 
@@ -328,6 +346,9 @@ class ClusterForecast:
         Map halo statistics and SSC power to per-redshift auxiliary cosmologies.
         Target cosmology still supplies distances, volume and WL density response.
         Every derivative evaluation recomputes the mapping. Default is false.
+    hmf_model : {"hybrid", "castro23"}, optional
+        HMF prediction mode, fixed for the lifetime of this forward model.
+        Both modes retain the same analytic cb bias and SSC power treatment.
     """
 
     def __init__(
@@ -341,6 +362,7 @@ class ClusterForecast:
         selection=None,
         transition_dex=0.1,
         spectral_equivalence=False,
+        hmf_model="hybrid",
     ):
         self.inputs = {
             k: np.array(v, copy=True) if isinstance(v, np.ndarray) else v for k, v in inputs.items()
@@ -362,6 +384,9 @@ class ClusterForecast:
         self.transition_dex = transition_dex
         self.selection = selection
         self.spectral_equivalence = bool(spectral_equivalence)
+        if hmf_model not in ("hybrid", "castro23"):
+            raise ValueError("hmf_model must be hybrid or castro23")
+        self.hmf_model = hmf_model
         self._cache = {}
         self._target_cache = {}
 
@@ -395,7 +420,7 @@ class ClusterForecast:
                 equivalent = EquivalentCosmology(native, use_sigma8=False)
                 auxiliary = equivalent.theta(self.z)
                 cosmo_parameter_spec().require_within_bounds(auxiliary)
-                emulator = HMFEmulator.load()
+                emulator = HMFEmulator.load() if self.hmf_model == "hybrid" else None
                 parts = [
                     forecast_hmf(
                         theta,
@@ -404,6 +429,7 @@ class ClusterForecast:
                         hmf=emulator,
                         transition_dex=self.transition_dex,
                         safe_mass_upper=self.upper,
+                        hmf_model=self.hmf_model,
                     )
                     for theta, zz in zip(auxiliary, self.z, strict=True)
                 ]
@@ -425,6 +451,7 @@ class ClusterForecast:
                     self.mass,
                     transition_dex=self.transition_dex,
                     safe_mass_upper=self.upper,
+                    hmf_model=self.hmf_model,
                 )
             if len(self._cache) >= (32 if self.spectral_equivalence else 16):
                 self._cache.pop(next(iter(self._cache)))
@@ -658,6 +685,7 @@ def run_cluster_forecast(
     singular_values[: resolved.size] = resolved
     return dict(
         parameter_names=np.array(names),
+        hmf_model=getattr(model, "hmf_model", "user_supplied"),
         fiducial=point,
         steps=np.array(list(steps.values())),
         scales=scale,

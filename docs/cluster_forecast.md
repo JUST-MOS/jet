@@ -351,3 +351,61 @@ forecast_ssc_validated.npz, observables_ssc.png and contours_cosmology_ssc.png.
 The exported forecast explicitly records separate mean and SSC redshift grids.
 This verifies the fixed-covariance SSC calculation; it does not calibrate the
 scientific approximations or replace a full posterior analysis.
+
+
+## Recalibrated Castro23-only control
+
+The dark-energy example accepts `--hmf-model hybrid` (the default) or
+`--hmf-model castro23`. The latter evaluates the same bundled, recalibrated
+RockstarM200m Castro23 formula at all masses; it removes the HMF GP correction
+and the HMF mass blend. Both modes use the same target geometry, per-redshift
+spectral-equivalence mapping, Pcb calculation, and analytic cb halo bias.
+The reference high-mass tail-perturbation threshold is retained; comparison
+benchmarks keep the tail-perturbation parameters at zero.
+
+For example:
+
+```bash
+python examples/cluster_forecast_w0wa.py --hmf-model castro23 --output /tmp/w0wa-castro23
+python examples/cluster_forecast_w0wa.py --hmf-model castro23 --include-ssc --output /tmp/w0wa-castro23-ssc
+```
+
+Measurement noise is anchored to the same hybrid benchmark in both modes.
+The example first constructs the hybrid count-scaled mass covariance, then
+uses that covariance unchanged for the selected HMF. Each model uses its own
+fiducial counts for Poisson variance and recomputes counts-only SSC. All
+fiducial cosmological/MOR parameters, survey bins, area and photo-z model are
+unchanged. The pure-formula forward model does not evaluate the HMF GP;
+the example's shared measurement-noise calibration still uses the hybrid
+reference. The formula uses its recalibrated coefficients throughout this
+control, not a new coefficient fit at each perturbed cosmology.
+
+The developer comparison driver `tools/validation/compare_cluster_hmf.py`
+also keeps a fixed-reference-covariance control. It applies the Castro23
+Jacobian to the hybrid covariance to separate derivative changes from noise
+changes. These controls are diagnostic mean-information comparisons, whereas
+the primary results use each model's own Poisson/SSC covariance. All displayed
+cosmological marginals come from the full seven-parameter inverse. Both models'
+Fisher forecasts are centered at their common fiducial; the comparison does
+not refit one model to the other's mock observations.
+
+For the DESI fiducial `(w0, wa) = (-0.42, -1.75)` and the unchanged
+three-redshift benchmark, the marginalized 1-sigma errors are:
+
+| Count covariance | HMF | Omega_m | sigma8 | w0 | wa | DE FoM |
+| --- | --- | --- | --- | --- | --- | --- |
+| Poisson | hybrid | 0.01419 | 0.01544 | 0.2235 | 1.2495 | 7.853 |
+| Poisson | recalibrated Castro23 | 0.01443 | 0.02231 | 0.2269 | 1.4829 | 5.157 |
+| Poisson + SSC | hybrid | 0.02201 | 0.02043 | 0.4088 | 1.9845 | 4.232 |
+| Poisson + SSC | recalibrated Castro23 | 0.02146 | 0.02663 | 0.3966 | 2.0580 | 2.884 |
+
+Every row includes the same compressed lensing-mass covariance and marginalizes
+over all three free MOR parameters. DE FoM is `1/sqrt(det(C[w0, wa]))`, without
+a confidence-area factor. Holding the hybrid covariance fixed changes the
+Castro23 errors by less than 0.2%, so this difference is dominated by the
+mean-observable Jacobian rather than the noise prescription. Half-step
+parameter errors change by less than 0.001%; doubling the SSC redshift order
+from 32 to 64 changes errors by less than 1e-7%. Both matrices are full rank
+without additional priors. These are local, conditional Fisher forecasts;
+smoother formula derivatives alone do not establish a more accurate HMF
+cosmological response.

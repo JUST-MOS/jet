@@ -203,6 +203,28 @@ class TestMassFallback(unittest.TestCase):
         with self.assertRaises(ValueError):
             forecast_hmf(self.theta, [0.2, 0.4], masses, self.hmf, safe_mass_upper=100.0)
 
+    def test_castro23_mode_uses_formula_at_all_masses_without_hmf_gp(self):
+        from jet.inference.cluster import forecast_hmf
+
+        result = forecast_hmf(
+            self.theta,
+            [0.2, 0.4],
+            [5.0, 20.0, 45.0, 150.0],
+            self.hmf,
+            hmf_model="castro23",
+        )
+        self.hmf.dndlnM.assert_not_called()
+        np.testing.assert_array_equal(result["dndlnM"], np.full((2, 4), 3.0))
+        np.testing.assert_array_equal(result["formula_component"], result["dndlnM"])
+        np.testing.assert_array_equal(result["formula_weight"], np.ones((2, 4)))
+        np.testing.assert_array_equal(result["fallback_mask"], np.ones((2, 4), bool))
+
+    def test_unknown_hmf_model_is_rejected(self):
+        from jet.inference.cluster import forecast_hmf
+
+        with self.assertRaisesRegex(ValueError, "hmf_model"):
+            forecast_hmf(self.theta, [0.2], [20.0], self.hmf, hmf_model="typo")
+
 
 class TestForecastAssembly(unittest.TestCase):
     def setUp(self):
@@ -281,6 +303,7 @@ class TestTailAndMassResponse(unittest.TestCase):
         )
         self.model = ClusterForecast.__new__(ClusterForecast)
         self.model.spectral_equivalence = False
+        self.model.hmf_model = "hybrid"
         self.model._target_cache = {}
         self.model.z = np.array([0.2])
         self.model.wz = np.ones(1)
@@ -419,3 +442,25 @@ class TestSpectralForecast(unittest.TestCase):
             cosmology_vector(
                 {k: v for k, v in self.parameters.items() if k not in ("lnA", "B", "scatter")}
             )
+
+    def test_castro23_spectral_mode_forwards_selector_without_loading_hmf_gp(self):
+        from jet.inference.cluster import ClusterForecast
+
+        model = ClusterForecast(
+            dict(
+                area_deg2=10000,
+                z_edges=np.array([0.0, 0.3, 0.8]),
+                richness_edges=np.array([1.0, 1000.0]),
+            ),
+            self.z,
+            np.array([0.1, 0.1]),
+            np.array([1e14, 2e14]),
+            np.ones(2),
+            spectral_equivalence=True,
+            hmf_model="castro23",
+        )
+        model.predict(self.parameters)
+        self.mocks[1].assert_not_called()
+        self.assertEqual(len(self.mocks[2].call_args_list), 2)
+        for call in self.mocks[2].call_args_list:
+            self.assertEqual(call.kwargs["hmf_model"], "castro23")
