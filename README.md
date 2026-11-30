@@ -440,6 +440,7 @@ and cosmological contours with MOR marginalized.
 This is an Asimov synthetic benchmark using F24 survey conditions and mass
 precision, a hybrid emulator/revised-Castro23 HMF, and the literature Omega_m
 lensing-mass response. See [the forecast documentation](docs/cluster_forecast.md)
+and [the external HMF interface](docs/external_hmf.md)
 for assumptions and JSON-driven runs. Developer acceptance scripts are in
 [tools/validation](tools/validation/).
 

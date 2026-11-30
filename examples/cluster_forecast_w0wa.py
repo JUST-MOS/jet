@@ -31,7 +31,7 @@ def _quadrature(order, edges):
     )
 
 
-def _build(z_order=16, mass_order=256):
+def _build(z_order=16, mass_order=256, hmf_model="hybrid"):
     """Build the synthetic survey and calibrate its fixed mass noise."""
     fiducial = dict(
         Omegab=0.049,
@@ -90,6 +90,17 @@ def _build(z_order=16, mass_order=256):
     model.inputs["mass_stat_dex"] = stat
     model.inputs["mass_systematic_dex"] = systematic
     model.inputs["noise_reference_counts"] = reference["counts"]
+    # Anchor measurement noise to the same hybrid benchmark in both HMF modes.
+    if hmf_model != "hybrid":
+        model = ClusterForecast(
+            model.inputs,
+            z,
+            wz,
+            mass,
+            wm,
+            spectral_equivalence=True,
+            hmf_model=hmf_model,
+        )
     return model, fiducial
 
 
@@ -152,6 +163,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("cluster_forecast_w0wa"))
     parser.add_argument("--include-ssc", action="store_true")
+    parser.add_argument("--hmf-model", choices=("hybrid", "castro23"), default="hybrid")
     parser.add_argument("--step-factor", type=float, default=1.0)
     parser.add_argument("--z-order", type=int, default=None)
     parser.add_argument("--mass-order", type=int, default=256)
@@ -163,7 +175,7 @@ def main():
     plt.switch_backend("Agg")
     args.output.mkdir(parents=True, exist_ok=True)
     print("Building fiducial spectral-equivalence forecast...", flush=True)
-    model, fiducial = _build(args.z_order, args.mass_order)
+    model, fiducial = _build(args.z_order, args.mass_order, args.hmf_model)
     print("Computing seven-parameter derivatives...", flush=True)
     steps = dict(Omega_m=0.002, sigma8=0.002, w0=0.01, wa=0.02, lnA=0.002, B=0.002, scatter=0.002)
     steps = {name: value * args.step_factor for name, value in steps.items()}
@@ -221,7 +233,7 @@ def main():
         result,
         [0, 1, 2, 3],
         args.output / "contours_cosmology.png",
-        "Multi-redshift cosmology (MOR marginalized)",
+        "Multi-redshift cosmology (MOR marginalized; " + args.hmf_model + " HMF)",
     )
     return 0
 

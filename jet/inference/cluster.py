@@ -1,5 +1,6 @@
 """Parameter and observational inputs for cluster forecasts."""
 
+import json
 from collections.abc import Mapping
 
 import numpy as np
@@ -7,6 +8,8 @@ import numpy as np
 from jet.cosmology import cosmo_parameter_spec
 from jet.derived import Sigma8FromAs
 from jet.spec import ParameterSpec
+
+from .external_hmf import _COSMO_NAMES, ExternalHMF, _coordinates
 
 
 def cosmology_vector(parameters: Mapping[str, float], *, spectral_equivalence=False) -> np.ndarray:
@@ -239,7 +242,16 @@ def builtin_hmf_mass_support(redshifts):
     return float(lower), float(upper)
 
 
-def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe_mass_upper=None):
+def forecast_hmf(
+    theta,
+    redshifts,
+    masses,
+    hmf=None,
+    *,
+    transition_dex=0.1,
+    safe_mass_upper=None,
+    hmf_model="hybrid",
+):
     """Blend emulation into revised Castro23 within common high-mass support.
 
     Parameters
@@ -255,6 +267,10 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     safe_mass_upper : float, optional
         Fixed upper boundary shared by all derivative evaluations. Must not
         exceed common training support for the supplied redshift nodes.
+    hmf_model : {"hybrid", "castro23"}, optional
+        Default hybrid blends emulation into the revised formula. Castro23
+        uses the same recalibrated formula at every mass, without an HMF GP.
+        The reference tail-perturbation threshold is retained in both modes.
 
     Returns
     -------
@@ -264,6 +280,8 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     """
     from jet.emulator.hmf import HMFEmulator, castro23_dndlnM
 
+    if hmf_model not in ("hybrid", "castro23"):
+        raise ValueError("hmf_model must be hybrid or castro23")
     native = np.atleast_2d(np.asarray(theta, float))
     if native.shape != (1, 8) or not np.isfinite(native).all():
         raise ValueError("one finite native cosmology required")
@@ -289,6 +307,8 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
     formula_weight = x**3 * (10.0 + x * (-15.0 + 6.0 * x))
     formula_weight[m >= upper] = 1.0
     formula_weight[m < lower] = 1.0
+    if hmf_model == "castro23":
+        formula_weight[:] = 1.0
     formula = np.asarray(castro23_dndlnM(native, z=z, M=m))[0]
     values = formula.copy()
     mi = np.flatnonzero(formula_weight < 1.0)
@@ -308,6 +328,7 @@ def forecast_hmf(theta, redshifts, masses, hmf=None, *, transition_dex=0.1, safe
         "transition_dex": float(transition_dex),
         "mass_support": supports,
         "fallback_model": "revised_Castro23_RockstarM200m",
+        "hmf_model": hmf_model,
     }
 
 
@@ -328,6 +349,12 @@ class ClusterForecast:
         Map halo statistics and SSC power to per-redshift auxiliary cosmologies.
         Target cosmology still supplies distances, volume and WL density response.
         Every derivative evaluation recomputes the mapping. Default is false.
+    hmf : ExternalHMF, optional
+        Completed target-cosmology table. No spectral mapping or SSC is applied.
+        Cannot be combined with an explicit hmf_model selection.
+    hmf_model : {"hybrid", "castro23"}, optional
+        HMF prediction mode, fixed for the lifetime of this forward model.
+        Both modes retain the same analytic cb bias and SSC power treatment.
     """
 
     def __init__(
@@ -341,6 +368,8 @@ class ClusterForecast:
         selection=None,
         transition_dex=0.1,
         spectral_equivalence=False,
+        hmf_model=None,
+        hmf=None,
     ):
         self.inputs = {
             k: np.array(v, copy=True) if isinstance(v, np.ndarray) else v for k, v in inputs.items()
@@ -358,78 +387,130 @@ class ClusterForecast:
             raise ValueError("quadrature shapes differ")
         if np.any(self.wz <= 0) or np.any(self.wm <= 0):
             raise ValueError("positive quadrature weights required")
-        self.upper = builtin_hmf_mass_support(self.z)[1]
+        if hmf is not None:
+            if not isinstance(hmf, ExternalHMF):
+                raise TypeError("hmf must be an ExternalHMF table")
+            if hmf_model is not None or spectral_equivalence:
+                raise ValueError(
+                    "external HMF cannot combine with hmf_model or spectral_equivalence"
+                )
+            hmf.match_axes(self.z, self.mass)
+        self.hmf = hmf
+        self.upper = builtin_hmf_mass_support(self.z)[1] if hmf is None else None
         self.transition_dex = transition_dex
         self.selection = selection
         self.spectral_equivalence = bool(spectral_equivalence)
+        if hmf_model is None:
+            hmf_model = "hybrid"
+        if hmf_model not in ("hybrid", "castro23"):
+            raise ValueError("hmf_model must be hybrid or castro23")
+        self.hmf_model = hmf_model if hmf is None else "external"
         self._cache = {}
         self._target_cache = {}
 
     def predict(self, parameters, *, with_bias=False):
         """Return means and explicit fitting-formula contribution fractions."""
         from jet.cosmology import Cosmology
-        from jet.emulator.hmf import castro23_bias
 
-        names = set(cosmo_parameter_spec().names) | {"sigma8", "Omega_m"}
-        cosmo_inputs = {k: v for k, v in parameters.items() if k in names}
-        target_key = (self.spectral_equivalence, tuple(sorted(cosmo_inputs.items())))
-        if target_key not in self._target_cache:
-            native = cosmology_vector(cosmo_inputs, spectral_equivalence=self.spectral_equivalence)
-            if len(self._target_cache) >= 32:
-                self._target_cache.pop(next(iter(self._target_cache)))
-            self._target_cache[target_key] = native
-        native = self._target_cache[target_key].copy()
-        key = tuple(native[0])
-        if key not in self._cache:
-            row = native[0]
-            c = Cosmology(
-                Omegab=row[0], Omegacb=row[1], H0=row[2], w0=row[5], wa=row[6], mnu=row[7]
-            )
-            h = row[2] / 100
-            chi = c.comoving_distance(self.z) * h
-            volume = self.area * chi**2 * 299792.458 / (row[2] * c.E(self.z)) * h
-            if self.spectral_equivalence:
-                from jet.emulator.hmf import HMFEmulator
-                from jet.equivalence import EquivalentCosmology
+        external = getattr(self, "hmf", None)
 
-                equivalent = EquivalentCosmology(native, use_sigma8=False)
-                auxiliary = equivalent.theta(self.z)
-                cosmo_parameter_spec().require_within_bounds(auxiliary)
-                emulator = HMFEmulator.load()
-                parts = [
-                    forecast_hmf(
-                        theta,
-                        [zz],
+        if external is not None:
+            if with_bias:
+                raise ValueError("external HMF does not supply SSC bias or power")
+            if any(parameters.get(k, 0.0) != 0 for k in ("tail_ln_amplitude", "tail_slope")):
+                raise ValueError("external HMF does not support tail nuisances")
+            names = _COSMO_NAMES
+            prediction = external.evaluate(parameters, z=self.z, mass=self.mass)
+            coordinate_names, values = _coordinates(parameters)
+            target = dict(zip(coordinate_names, values, strict=True))
+            cb = target.get("Omegacb", target.get("Omega_m"))
+            if "Omega_m" in target:
+                cb -= target["mnu"] / (93.14 * (target["H0"] / 100) ** 2)
+            key = ("external", prediction["sample_id"])
+            if key not in self._cache:
+                c = Cosmology(
+                    Omegab=target["Omegab"],
+                    Omegacb=cb,
+                    H0=target["H0"],
+                    w0=target["w0"],
+                    wa=target["wa"],
+                    mnu=target["mnu"],
+                )
+                if c.OmegaL < 0 or not np.isfinite(c.E(self.z)).all():
+                    raise ValueError("external target requires a physical flat background")
+                h = target["H0"] / 100
+                chi = c.comoving_distance(self.z) * h
+                volume = self.area * chi**2 * 299792.458 / (target["H0"] * c.E(self.z)) * h
+                if len(self._cache) >= 32:
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[key] = (prediction, chi, volume)
+            prediction, chi, volume = self._cache[key]
+            total_density = cb + target["mnu"] / (93.14 * (target["H0"] / 100) ** 2)
+        else:
+            names = set(cosmo_parameter_spec().names) | {"sigma8", "Omega_m"}
+            cosmo_inputs = {k: v for k, v in parameters.items() if k in names}
+            target_key = (self.spectral_equivalence, tuple(sorted(cosmo_inputs.items())))
+            if target_key not in self._target_cache:
+                native = cosmology_vector(
+                    cosmo_inputs, spectral_equivalence=self.spectral_equivalence
+                )
+                if len(self._target_cache) >= 32:
+                    self._target_cache.pop(next(iter(self._target_cache)))
+                self._target_cache[target_key] = native
+            native = self._target_cache[target_key].copy()
+            key = tuple(native[0])
+            if key not in self._cache:
+                row = native[0]
+                c = Cosmology(
+                    Omegab=row[0], Omegacb=row[1], H0=row[2], w0=row[5], wa=row[6], mnu=row[7]
+                )
+                h = row[2] / 100
+                chi = c.comoving_distance(self.z) * h
+                volume = self.area * chi**2 * 299792.458 / (row[2] * c.E(self.z)) * h
+                if self.spectral_equivalence:
+                    from jet.emulator.hmf import HMFEmulator
+                    from jet.equivalence import EquivalentCosmology
+
+                    equivalent = EquivalentCosmology(native, use_sigma8=False)
+                    auxiliary = equivalent.theta(self.z)
+                    cosmo_parameter_spec().require_within_bounds(auxiliary)
+                    emulator = HMFEmulator.load() if self.hmf_model == "hybrid" else None
+                    parts = [
+                        forecast_hmf(
+                            theta,
+                            [zz],
+                            self.mass,
+                            hmf=emulator,
+                            transition_dex=self.transition_dex,
+                            safe_mass_upper=self.upper,
+                            hmf_model=self.hmf_model,
+                        )
+                        for theta, zz in zip(auxiliary, self.z, strict=True)
+                    ]
+                    prediction = dict(parts[0])
+                    for field in (
+                        "dndlnM",
+                        "formula_component",
+                        "tail_component",
+                        "fallback_mask",
+                        "formula_weight",
+                        "mass_support",
+                    ):
+                        prediction[field] = np.concatenate([part[field] for part in parts], axis=0)
+                    prediction["auxiliary_cosmology"] = auxiliary
+                else:
+                    prediction = forecast_hmf(
+                        native,
+                        self.z,
                         self.mass,
-                        hmf=emulator,
                         transition_dex=self.transition_dex,
                         safe_mass_upper=self.upper,
+                        hmf_model=self.hmf_model,
                     )
-                    for theta, zz in zip(auxiliary, self.z, strict=True)
-                ]
-                prediction = dict(parts[0])
-                for field in (
-                    "dndlnM",
-                    "formula_component",
-                    "tail_component",
-                    "fallback_mask",
-                    "formula_weight",
-                    "mass_support",
-                ):
-                    prediction[field] = np.concatenate([part[field] for part in parts], axis=0)
-                prediction["auxiliary_cosmology"] = auxiliary
-            else:
-                prediction = forecast_hmf(
-                    native,
-                    self.z,
-                    self.mass,
-                    transition_dex=self.transition_dex,
-                    safe_mass_upper=self.upper,
-                )
-            if len(self._cache) >= (32 if self.spectral_equivalence else 16):
-                self._cache.pop(next(iter(self._cache)))
-            self._cache[key] = (prediction, chi, volume)
-        prediction, chi, volume = self._cache[key]
+                if len(self._cache) >= (32 if self.spectral_equivalence else 16):
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[key] = (prediction, chi, volume)
+            prediction, chi, volume = self._cache[key]
         if self.selection is None:
             allowed = names | {
                 "lnA",
@@ -460,12 +541,17 @@ class ClusterForecast:
         )
         if not np.isfinite(tail_parameters).all():
             raise ValueError("finite tail perturbation parameters required")
-        delta = tail_parameters[0] + tail_parameters[1] * np.log(self.mass / self.upper)
-        with np.errstate(over="raise", invalid="raise"):
-            tail_change = prediction["tail_component"] * np.expm1(delta)
+        if external is None:
+            delta = tail_parameters[0] + tail_parameters[1] * np.log(self.mass / self.upper)
+            with np.errstate(over="raise", invalid="raise"):
+                tail_change = prediction["tail_component"] * np.expm1(delta)
+        else:
+            tail_change = np.zeros_like(prediction["dndlnM"])
         density = prediction["dndlnM"] + tail_change
         bias = None
         if with_bias:
+            from jet.emulator.hmf import castro23_bias
+
             if self.spectral_equivalence:
                 bias = np.concatenate(
                     [
@@ -478,7 +564,8 @@ class ClusterForecast:
         out = integrate_cluster_moments(density, q, self.mass, self.wm, self.wz * volume, bias)
         counts = out["counts"]
         slope = np.asarray(self.inputs.get("mass_geometry_slope_ln", np.zeros(counts.size)))
-        total_density = native[0, 1] + native[0, 7] / (93.14 * (native[0, 2] / 100) ** 2)
+        if external is None:
+            total_density = native[0, 1] + native[0, 7] / (93.14 * (native[0, 2] / 100) ** 2)
         reference = self.inputs.get("mass_geometry_reference_Omega_m", 0.3)
         if slope.shape != counts.shape:
             raise ValueError("mass geometry response shape differs from data")
@@ -506,13 +593,32 @@ class ClusterForecast:
         out["pure_fallback_count_fraction"] = pure.sum(axis=(1, 2)) / counts
         out["mass_geometry_response"] = slope * (total_density - reference)
         out["chi"] = chi
-        out["native_cosmology"] = native
-        if self.spectral_equivalence:
-            out["auxiliary_cosmology"] = prediction["auxiliary_cosmology"].copy()
+        if external is None:
+            out["native_cosmology"] = native
+            if self.spectral_equivalence:
+                out["auxiliary_cosmology"] = prediction["auxiliary_cosmology"].copy()
+        else:
+            out.update(
+                hmf_request_id=external.request_id,
+                hmf_metadata_json=external.metadata_json,
+                hmf_sample_id=prediction["sample_id"],
+                external_reference_parameter_names=np.array(coordinate_names),
+                external_reference_cosmology=values,
+                external_native_parameter_names=np.array(external.native_parameter_names),
+                external_native_cosmology=prediction["native_cosmology"].copy(),
+                formula_extrapolation_count_fraction=(
+                    kernel
+                    * prediction["formula_component"]
+                    * prediction["formula_extrapolation_mask"]
+                ).sum(axis=(1, 2))
+                / counts,
+            )
         return out
 
     def ssc(self, prediction, k, k_weights, *, lmax=32):
         """Return counts-only or explicitly requested joint SSC at the fiducial."""
+        if getattr(self, "hmf", None) is not None:
+            raise ValueError("external HMF does not supply SSC bias or power")
         from jet.emulator.pklin import k_grid, load_pklin_emulator, log_pk_at_k
         from jet.inference.ssc import cap_power, response_covariance
 
@@ -656,8 +762,9 @@ def run_cluster_forecast(
     singular_values = np.zeros(len(names))
     resolved = np.linalg.svd(white, compute_uv=False)
     singular_values[: resolved.size] = resolved
-    return dict(
+    result = dict(
         parameter_names=np.array(names),
+        hmf_model=getattr(model, "hmf_model", "user_supplied"),
         fiducial=point,
         steps=np.array(list(steps.values())),
         scales=scale,
@@ -714,3 +821,29 @@ def run_cluster_forecast(
         neutrino_convention="one_massive_species_for_nonzero_mnu",
         scientific_validation="conditional_on_synthetic_MOR_hybrid_tail_and_Omega_m_only_WL",
     )
+
+    if getattr(model, "hmf", None) is not None:
+        result["scientific_assumptions"] = np.array(
+            [
+                "arithmetic_mean_halo_mass_compression",
+                "external_completed_HMF",
+                "producer_declared_validity_and_approximations",
+                "no_external_SSC",
+                "F24_mass_geometry_slope_only_validated_in_flat_LCDM",
+            ]
+        )
+        result["matter_field"] = json.loads(model.hmf.metadata_json)["matter_field"]
+        result["neutrino_convention"] = "producer_declared_see_hmf_metadata"
+        result["scientific_validation"] = "conditional_on_external_HMF_and_Omega_m_only_WL"
+        for name in (
+            "hmf_request_id",
+            "hmf_metadata_json",
+            "hmf_sample_id",
+            "external_reference_parameter_names",
+            "external_reference_cosmology",
+            "external_native_parameter_names",
+            "external_native_cosmology",
+            "formula_extrapolation_count_fraction",
+        ):
+            result[name] = prediction[name]
+    return result

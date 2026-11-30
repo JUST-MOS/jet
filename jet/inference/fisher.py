@@ -4,14 +4,8 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
 
-def numerical_jacobian(model, point, steps, bounds=None):
-    """Return a five-point Jacobian on explicitly supplied parameter steps.
-
-    Returns
-    -------
-    ndarray
-        Model outputs by parameters. Model-domain errors propagate unchanged.
-    """
+def _difference_stencils(point, steps, bounds=None):
+    """Share validated five-point stencils between requests and derivatives."""
     point, steps = np.asarray(point, float), np.asarray(steps, float)
     if point.ndim != 1 or steps.shape != point.shape:
         raise ValueError("point and steps must be matching vectors")
@@ -23,10 +17,7 @@ def numerical_jacobian(model, point, steps, bounds=None):
             raise ValueError("bounds must have shape (n_parameters, 2)")
         if np.any(box[:, 0] >= box[:, 1]) or np.any(point < box[:, 0]) or np.any(point > box[:, 1]):
             raise ValueError("invalid bounds or point outside bounds")
-    centre = np.asarray(model(point), float)
-    if centre.ndim != 1 or not np.isfinite(centre).all():
-        raise ValueError("model must return a finite vector")
-    jac = np.empty((centre.size, point.size))
+    stencils = []
     for i, step in enumerate(steps):
         offsets = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
         if box is not None and (point[i] - 2 * step < box[i, 0] or point[i] + 2 * step > box[i, 1]):
@@ -38,6 +29,26 @@ def numerical_jacobian(model, point, steps, bounds=None):
                 raise ValueError("step does not fit a five-point bounded stencil")
         moments = offsets[None, :] ** np.arange(5)[:, None]
         weights = np.linalg.solve(moments, [0.0, 1.0, 0.0, 0.0, 0.0]) / step
+        if np.unique(point[i] + offsets * step).size != 5:
+            raise ValueError("finite-difference points coincide at floating precision")
+        stencils.append((offsets, weights))
+    return point, steps, stencils
+
+
+def numerical_jacobian(model, point, steps, bounds=None):
+    """Return a five-point Jacobian on explicitly supplied parameter steps.
+
+    Returns
+    -------
+    ndarray
+        Model outputs by parameters. Model-domain errors propagate unchanged.
+    """
+    point, steps, stencils = _difference_stencils(point, steps, bounds)
+    centre = np.asarray(model(point), float)
+    if centre.ndim != 1 or not np.isfinite(centre).all():
+        raise ValueError("model must return a finite vector")
+    jac = np.empty((centre.size, point.size))
+    for i, (step, (offsets, weights)) in enumerate(zip(steps, stencils, strict=True)):
         values = []
         for offset in offsets:
             p = point.copy()
