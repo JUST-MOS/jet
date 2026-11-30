@@ -57,3 +57,8 @@ standard-layout (flat) Python package with ACM-style version management
     is merged back into `dev` to keep versions in sync.
 - On a version conflict when merging: set `current_version` (and `VERSION`) to the target branch's current
   value and let CI bump after merge — never bump manually to "fix" the conflict.
+
+## Documentation scope
+
+- `docs/` contains notation and implemented API/interface documentation only.
+- Research feasibility notes, development plans and historical acceptance records belong in `development/`, not `docs/`.

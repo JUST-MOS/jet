@@ -53,6 +53,14 @@ Open questions
 from __future__ import annotations
 
 from .cluster import ClusterForecast, run_cluster_forecast
+from .external_hmf import ExternalHMF, write_hmf_request
 from .inference import Likelihood, Sampler
 
-__all__ = ["Likelihood", "Sampler", "ClusterForecast", "run_cluster_forecast"]
+__all__ = [
+    "Likelihood",
+    "Sampler",
+    "ClusterForecast",
+    "run_cluster_forecast",
+    "ExternalHMF",
+    "write_hmf_request",
+]

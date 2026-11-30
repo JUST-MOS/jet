@@ -26,4 +26,5 @@ weights/
 jet/data/*
 !jet/data/README.md
 
-
+# Local development notes and acceptance records.
+/development/
