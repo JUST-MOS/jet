@@ -67,3 +67,31 @@ It checks that the unchanged hybrid reproduces its saved HMF values bitwise,
 that mass noise is identical, and that step and SSC refinements change the
 errors by less than one percent. The standard example supports the simpler
 user-facing `--hmf-model castro23` switch.
+
+### Zero-photo-z redshift-bin comparison
+
+`forecast_cluster_spectroz.py` reruns the DESI fiducial with zero cluster
+redshift error and observed edges `[0, 0.2, 0.4, 0.6]`. All seven free
+parameters and the original F24 reference noise normalization are retained.
+The shared WL statistical errors are rescaled using the new hybrid counts;
+the systematic vector and mass-calibration response are unchanged. This is
+an idealized spectroscopic-redshift control, not a calibrated JUST survey.
+
+For each HMF mode (`hybrid`, `castro23`), run the following stages with the
+same `--reference ORIGINAL_W0WA/forecast.npz --output OUTPUT` arguments:
+
+```bash
+python tools/validation/forecast_cluster_spectroz.py --reference REFERENCE --output OUTPUT --stage mean --model hybrid --z-order 16
+python tools/validation/forecast_cluster_spectroz.py --reference REFERENCE --output OUTPUT --stage mean --model hybrid --z-order 32
+python tools/validation/forecast_cluster_spectroz.py --reference REFERENCE --output OUTPUT --stage ssc --model hybrid --z-order 32
+python tools/validation/forecast_cluster_spectroz.py --reference REFERENCE --output OUTPUT --stage ssc --model hybrid --z-order 64
+```
+
+Repeat with `--model castro23`, then use `--stage report` to export both
+Poisson and Poisson+SSC comparisons. The z16 mean stage also saves a half-step
+Jacobian. Independent bins use the corresponding marginal observable and
+covariance blocks, not a conditional precision block or a slice of the joint
+parameter covariance. Each bin retains all seven free parameters and the
+joint model's fixed HMF blend boundary. Singular matrices yield no finite
+parameter bounds; numerically unstable results are excluded from contours.
+Checkpoints record source, weight and input fingerprints.
