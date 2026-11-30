@@ -95,3 +95,11 @@ parameter covariance. Each bin retains all seven free parameters and the
 joint model's fixed HMF blend boundary. Singular matrices yield no finite
 parameter bounds; numerically unstable results are excluded from contours.
 Checkpoints record source, weight and input fingerprints.
+
+## External HMF interface
+
+The public schema is in `docs/external_hmf.md`. Design/source feasibility and
+historical numerical records live in `development/`, not `docs/`.
+Independent external producers, requests/results and smoke calculations use
+`/home/chenzhao/JUST/jet_fisher_forecast/`, per AGENTS.md. The library unit
+tests use temporary synthetic arrays and never load Aletheia/Colossus weights.

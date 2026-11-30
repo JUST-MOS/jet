@@ -57,3 +57,17 @@ standard-layout (flat) Python package with ACM-style version management
     is merged back into `dev` to keep versions in sync.
 - On a version conflict when merging: set `current_version` (and `VERSION`) to the target branch's current
   value and let CI bump after merge — never bump manually to "fix" the conflict.
+
+## 外部 HMF 与 Fisher forecast 计算约定
+
+- 本部分独立计算脚本、运行配置、外部包计算数据、NPZ 请求/结果及中间产物统一保存在 `gravity2:/home/chenzhao/JUST/jet_fisher_forecast/`。这是上述项目工作目录规则对独立 forecast 计算的明确例外；JET 库源码、通用 API 及其测试仍在 `/home/chenzhao/worksoftware/jet/` 修改和验证。
+- 计算仍通过本地 Codex 会话调用 SSH 在远程执行；图片可同步保存在本地 `/Users/chenzhao/Desktop/gravity-rsync/jet/cluster-forecast-results/`，本地保留交接说明。
+- 比较对象包括 Aletheia HMF emulator 和 Fiorilli 的 HMF fitting formula；采用外部环境导出 NPZ、JET 读取数据的接口，不为 JET 增加外部 HMF 包的安装依赖。
+- 保留当前积分网格；emulator 有效窗口外由外部程序显式用 Fiorilli fitting formula 补齐，记录逐网格公式权重与实际公式贡献。
+- 按用户于 2026-11-30 确认的近似，Aletheia 使用 `mnu=0.00 eV`；已有 JET/其他模型的 `mnu=0.06 eV` 结果直接沿用，不要求在 `mnu=0.00` 下重跑，暂不研究这两种中微子质量设定的差异。结果元数据如实保存各模型实际采用的 `mnu`，不将已有结果重标为零质量。
+- 本阶段暂不做 SSC 对比；新增 HMF 比较使用 `include_ssc=False`，保留已有 SSC 结果。
+
+## Documentation scope
+
+- `docs/` contains notation and implemented API/interface documentation only.
+- Research feasibility notes, development plans and historical acceptance records belong in `development/`, not `docs/`.
