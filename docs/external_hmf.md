@@ -107,11 +107,11 @@ reference coordinates unless the producer used exactly those inputs.
 list if none are used. If native coordinates include `mnu`, a mismatch with
 reference `mnu` requires a declared approximation.
 
-The accepted Aletheia comparison keeps reference requests and existing JET
-results at mnu=0.06 eV, while recording actual Aletheia inputs at mnu=0.00 eV
-and the accepted approximation in this list. The reader does not relabel
-reference coordinates or recompute existing results. Reference cosmology
-supplies JET background geometry and the compressed-mass Omega_m response.
+Reference and native cosmologies are stored separately. Any producer
+approximation must be described explicitly in `approximations`. The reader
+does not relabel reference coordinates or recompute existing results.
+Reference cosmology supplies JET background geometry and the compressed-mass
+Omega_m response.
 
 ## Component arrays and domain masks
 
